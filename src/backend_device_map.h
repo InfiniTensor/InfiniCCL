@@ -45,6 +45,19 @@ template <>
 struct IsSupportedCombination<BackendType::kHccl, Device::Type::kAscend>
     : std::true_type {};
 
+template <>
+struct IsSupportedCombination<BackendType::kBkcl, Device::Type::kKunlun>
+    : std::true_type {};
+
+// MPI staging relies on GetMemorySpace to tell host from device memory;
+// the kunlun backend cannot answer that query (XRE has no pointer-attribute
+// lookup) and reports kUnknown, which the generic path treats as host
+// memory and would memcpy device pointers directly. Keep MPI+kunlun out of
+// the supported matrix so such a combination fails at plan time.
+template <>
+struct IsSupportedCombination<BackendType::kOmpi, Device::Type::kKunlun>
+    : std::false_type {};
+
 };  // namespace infini::ccl
 
 #endif  // INFINI_CCL_BACKEND_DEVICE_MAP_H_
