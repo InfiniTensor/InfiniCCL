@@ -6,6 +6,7 @@
 #include "backends/mpi/ompi/buffer_plan.h"
 #include "backends/mpi/ompi/checks.h"
 #include "backends/mpi/ompi/comm_instance.h"
+#include "backends/mpi/ompi/transport_logging.h"
 #include "base/send.h"
 #include "communicator.h"
 #include "data_type_impl.h"
@@ -37,9 +38,14 @@ class SendImpl<BackendType::kOmpi, device_type> {
     MpiBufferPlan<kDev> plan;
     ReturnStatus status =
         plan.Prepare(send_buff, nullptr, total_bytes, 0,
-                     MpiDeviceAwareUsable(inst->device_support), stream);
+                     MpiDeviceAwareUsable(inst->device_support), stream,
+                     MpiBufferPlan<kDev>::Mode::kPair);
     if (status != ReturnStatus::kSuccess) {
       return status;
+    }
+
+    if (total_bytes != 0) {
+      LogMpiTransportPathOnce(comm, "Send", plan.path());
     }
 
     const auto *bytes = static_cast<const unsigned char *>(plan.send_buff());
