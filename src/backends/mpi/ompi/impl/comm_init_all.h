@@ -49,12 +49,6 @@ class CommInitAllImpl<BackendType::kOmpi, device_type> {
     CHECK_STATUS(Rt, Rt::SetDevice(comm->device_id()));
 
     inst->device_support = ResolveMpiDeviceSupport<kDev>();
-    if (rank == 0) {
-      LOG(inst->device_support == MpiDeviceSupport::kDeviceAware
-              ? "MPI device-aware transport: enabled (device-direct)."
-              : "MPI device-aware transport: disabled (host-staged).",
-          Logger::LogLevel::kInfo);
-    }
 
     comm->set_inter_comm(std::move(inst));
 
