@@ -3,6 +3,8 @@
 
 #include <mpi.h>
 
+#include <cstdint>
+
 #include "checks.h"
 #include "communicator.h"
 #include "device_support.h"
