@@ -37,6 +37,24 @@ inline MPI_Datatype DataTypeToOmpiType(DataType dtype) {
   return kOmpiTypeMap.at(dtype);
 }
 
+inline bool HasNativeMpiType(DataType dtype) {
+  switch (dtype) {
+    case DataType::kInt8:
+    case DataType::kInt16:
+    case DataType::kInt32:
+    case DataType::kInt64:
+    case DataType::kUInt8:
+    case DataType::kUInt16:
+    case DataType::kUInt32:
+    case DataType::kUInt64:
+    case DataType::kFloat32:
+    case DataType::kFloat64:
+      return true;
+    default:
+      return false;
+  }
+}
+
 inline MPI_Op RedOpToOmpiOp(ReductionOpType red_op) {
   return kOmpiOpMap.at(red_op);
 }
