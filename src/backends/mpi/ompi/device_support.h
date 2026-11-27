@@ -7,6 +7,7 @@
 
 #include "backends/mpi/ompi/device_support_config.h"
 #include "device.h"
+#include "runtime.h"
 
 namespace infini::ccl {
 
@@ -25,12 +26,18 @@ template <Device::Type kDev>
 struct MpiDeviceTraits {
   static constexpr bool kDeviceAwareCapable = false;
 
+  static constexpr bool kDirectChunkingCapable =
+      detail::HasMemcpyDeviceToDevice<Runtime<kDev>>::value;
+
   static bool Query() { return false; }
 };
 
 template <>
 struct MpiDeviceTraits<Device::Type::kNvidia> {
   static constexpr bool kDeviceAwareCapable = mpi_config::kHasOmpiCudaQuery;
+
+  static constexpr bool kDirectChunkingCapable =
+      detail::HasMemcpyDeviceToDevice<Runtime<Device::Type::kNvidia>>::value;
 
   static bool Query() { return mpi_config::QueryOmpiCudaSupport(); }
 };
@@ -39,6 +46,9 @@ template <>
 struct MpiDeviceTraits<Device::Type::kMetax> {
   // Add the vendor query here after MetaX MPI exposes a stable interface.
   static constexpr bool kDeviceAwareCapable = false;
+
+  static constexpr bool kDirectChunkingCapable =
+      detail::HasMemcpyDeviceToDevice<Runtime<Device::Type::kMetax>>::value;
 
   static bool Query() { return false; }
 };

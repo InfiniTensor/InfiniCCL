@@ -18,6 +18,18 @@ namespace infini::ccl {
 template <Device::Type device_type>
 struct Runtime;
 
+namespace detail {
+
+template <typename RuntimeType, typename = void>
+struct HasMemcpyDeviceToDevice : std::false_type {};
+
+template <typename RuntimeType>
+struct HasMemcpyDeviceToDevice<
+    RuntimeType, std::void_t<decltype(RuntimeType::MemcpyDeviceToDevice)>>
+    : std::true_type {};
+
+}  // namespace detail
+
 /// ## Interface enforcement via CRTP.
 ///
 /// Inherit from the appropriate base to declare which interface level a
