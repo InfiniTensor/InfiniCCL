@@ -5,9 +5,11 @@
  * XCCL unique id and hands it to rank 1 over a TCP side channel, then both
  * ranks run Send/Recv and AllReduce through the BKCL backend.
  *
- * Usage:
- *   XPU_VISIBLE_DEVICES=0 ./pp_p2p --role sender   --master-port 29530
- *   XPU_VISIBLE_DEVICES=1 ./pp_p2p --role receiver --master-port 29530
+ * Usage (both processes must see ALL peer devices — BKCL p2p needs
+ * cross-rank device visibility, so ranks pick distinct devices via
+ * --device rather than narrowing XPU_VISIBLE_DEVICES):
+ *   XPU_VISIBLE_DEVICES=0,1 ./pp_p2p --role sender --device 0
+ *   XPU_VISIBLE_DEVICES=0,1 ./pp_p2p --role receiver --device 1
  */
 
 #include <arpa/inet.h>
@@ -163,7 +165,9 @@ int main(int argc, char** argv) {
   const int device = opts.device >= 0 ? opts.device : rank;
 
   constexpr Device::Type kDevType =
-      ListGetBest<DevicePriority>(EnabledDevices{});
+      Device::Type::kKunlun;  // this example drives the Kunlun BKCL path
+                              // explicitly — priority-based selection would
+                              // pick NVIDIA on a dual-backend build
   using Rt = Runtime<kDevType>;
 
   CHECK_RT(Rt, Rt::SetDevice(device));
