@@ -205,6 +205,11 @@ After having a successful build and a complete `cluster.yaml`, we are ready for 
 
 </details>
 
+For MPI `Send`/`Recv` and native-type `AllGather`, set
+`INFINICCL_MPI_DEVICE_AWARE` in `backend_env`: unset or `auto` queries local
+device support, `0` stages device buffers through host memory, and `1` allows
+device pointers and requires a compatible local MPI transport. Each rank
+chooses independently; actual buffer handling may still require staging.
 
 ### 1. Run Internal Examples
 
