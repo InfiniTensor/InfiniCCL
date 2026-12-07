@@ -30,7 +30,7 @@ class AllReduceImpl<BackendType::kOmpi, device_type> {
     auto *inst = static_cast<OmpiInstance *>(comm->inter_comm());
 
     if (!inst || inst->handle == MPI_COMM_NULL) {
-      LOG("Invalid OpenMPI communicator instance for AllReduce.");
+      LOG("Invalid OpenMPI communicator instance for `AllReduce`.");
       return ReturnStatus::kInternalError;
     }
 
@@ -38,7 +38,7 @@ class AllReduceImpl<BackendType::kOmpi, device_type> {
     MPI_Op mpi_op = RedOpToOmpiOp(op);
     size_t type_size = kDataTypeToSize.at(data_type);
     if (count > std::numeric_limits<size_t>::max() / type_size) {
-      LOG("AllReduce byte size overflow.");
+      LOG("`AllReduce` byte size overflow.");
       return ReturnStatus::kInvalidArgument;
     }
     size_t total_bytes = count * type_size;
@@ -50,7 +50,7 @@ class AllReduceImpl<BackendType::kOmpi, device_type> {
     if (!host_sendbuf || !host_recvbuf) {
       free(host_sendbuf);
       free(host_recvbuf);
-      LOG("Failed to allocate host buffers for AllReduce staging.");
+      LOG("Failed to allocate host buffers for `AllReduce` staging.");
       return ReturnStatus::kSystemError;
     }
 

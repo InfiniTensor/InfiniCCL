@@ -35,13 +35,13 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
     size_t type_size = kDataTypeToSize.at(data_type);
     if (comm->size() <= 0 ||
         count > std::numeric_limits<size_t>::max() / type_size) {
-      LOG("Invalid AllGather size or send byte size overflow.");
+      LOG("Invalid `AllGather` size or send byte size overflow.");
       return ReturnStatus::kInvalidArgument;
     }
     const size_t world_size = static_cast<size_t>(comm->size());
     const size_t send_bytes = count * type_size;
     if (send_bytes > std::numeric_limits<size_t>::max() / world_size) {
-      LOG("AllGather receive byte size overflow.");
+      LOG("`AllGather` receive byte size overflow.");
       return ReturnStatus::kInvalidArgument;
     }
     constexpr size_t kMaxMpiCount =
