@@ -65,19 +65,23 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
 
     CHECK_STATUS(Rt, Rt::StreamSynchronize(static_cast<Rt::Stream>(stream)));
 
-    size_t offset = 0;
-    while (offset < count) {
-      const size_t chunk = std::min(count - offset, kMaxMpiCount);
-      const size_t chunk_bytes = chunk * type_size;
-      INFINI_CHECK_MPI(MPI_Allgather(
-          static_cast<const char *>(host_sendbuf) + offset * type_size,
-          static_cast<int>(chunk), mpi_type, host_recvbuf,
-          static_cast<int>(chunk), mpi_type, inst->handle));
+    if (count <= kMaxMpiCount) {
+      const int mpi_count = static_cast<int>(count);
+      INFINI_CHECK_MPI(MPI_Allgather(host_sendbuf, mpi_count, mpi_type,
+                                     host_recvbuf, mpi_count, mpi_type,
+                                     inst->handle));
+      CHECK_STATUS(Rt, Rt::Memcpy(recv_buff, host_recvbuf, recv_bytes,
+                                  Rt::MemcpyHostToDevice));
+    } else {
+      size_t offset = 0;
+      while (offset < count) {
+        const size_t chunk = std::min(count - offset, kMaxMpiCount);
+        const size_t chunk_bytes = chunk * type_size;
+        INFINI_CHECK_MPI(MPI_Allgather(
+            static_cast<const char *>(host_sendbuf) + offset * type_size,
+            static_cast<int>(chunk), mpi_type, host_recvbuf,
+            static_cast<int>(chunk), mpi_type, inst->handle));
 
-      if (count <= kMaxMpiCount) {
-        CHECK_STATUS(Rt, Rt::Memcpy(recv_buff, host_recvbuf, recv_bytes,
-                                    Rt::MemcpyHostToDevice));
-      } else {
         // Each round gathers rank-local chunks. Restore the full rank-major
         // layout rather than concatenating the rounds.
         for (size_t rank = 0; rank < world_size; ++rank) {
@@ -88,8 +92,8 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
                                       rank * chunk_bytes,
                                   chunk_bytes, Rt::MemcpyHostToDevice));
         }
+        offset += chunk;
       }
-      offset += chunk;
     }
 
     free(host_sendbuf);
