@@ -63,6 +63,19 @@ function(infiniccl_configure_hccl include_output library_output)
     _infiniccl_find_hccl(_INFINICCL_HCCL TRUE
         _include _library _aclnn_include _opapi_library)
 
+    set(_api_operations
+        "AllToAll|HcclAlltoAll(nullptr, 0, HCCL_DATA_TYPE_FP32, nullptr, 0, HCCL_DATA_TYPE_FP32, nullptr, nullptr)"
+        "Scatter|HcclScatter(nullptr, nullptr, 0, HCCL_DATA_TYPE_FP32, 0, nullptr, nullptr)"
+        "Gather|HcclGather(nullptr, nullptr, 0, HCCL_DATA_TYPE_FP32, 0, nullptr, nullptr)"
+    )
+    infiniccl_configure_ccl_capabilities(
+        PROVIDER hccl
+        HEADER "hccl/hccl.h"
+        OPS ${_api_operations}
+        INCLUDES "${PROJECT_SOURCE_DIR}/src" "${_include}" "${ASCEND_INC}"
+        LIBRARIES "${_library}" "${ASCENDCL_LIB}"
+    )
+
     set(HCCL_ACLNN_INC "${_aclnn_include}" PARENT_SCOPE)
     set(HCCL_OPAPI_LIB "${_opapi_library}" PARENT_SCOPE)
     set(${include_output} "${_include}" PARENT_SCOPE)
