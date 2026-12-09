@@ -55,6 +55,10 @@ inline bool HasNativeMpiType(DataType dtype) {
   }
 }
 
+inline bool HasNativeMpiReduction(DataType dtype) {
+  return HasNativeMpiType(dtype);
+}
+
 inline MPI_Op RedOpToOmpiOp(ReductionOpType red_op) {
   return kOmpiOpMap.at(red_op);
 }
