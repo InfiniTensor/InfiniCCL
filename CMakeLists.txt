@@ -233,6 +233,10 @@ if(WITH_HYGON)
     infiniccl_configure_hygon()
 endif()
 
+if(WITH_KUNLUN)
+    infiniccl_configure_kunlun(KUNLUN_INC KUNLUN_XPURT_LIB)
+endif()
+
 if(WITH_OMPI OR WITH_MPICH)
     find_package(MPI REQUIRED)
 endif()
@@ -254,10 +258,6 @@ endif()
 
 if(WITH_HCCL)
     infiniccl_configure_hccl(HCCL_INC HCCL_LIB)
-endif()
-
-if(WITH_KUNLUN)
-    infiniccl_configure_kunlun(KUNLUN_INC KUNLUN_XPURT_LIB)
 endif()
 
 if(WITH_BKCL)

@@ -4,8 +4,8 @@
 #include <cstddef>
 #include <string>
 
-#include "backends/ccl/common/api.h"
 #include "backends/ccl/bkcl/checks.h"
+#include "backends/ccl/common/api.h"
 #include "logging.h"
 #include "return_status_impl.h"
 #include "runtime.h"
@@ -79,6 +79,60 @@ struct BkclApi {
     return xccl_broadcast(comm, send_buff, recv_buff, count, data_type, root,
                           stream);
   }
+
+  static Result Reduce(const void* send_buff, void* recv_buff, size_t count,
+                       DataType data_type, RedOp op, int root, Comm comm,
+                       Stream stream) {
+    return xccl_reduce(comm, send_buff, recv_buff, count, data_type, op, root,
+                       stream);
+  }
+
+  // The xccl library ships no native `Gather`/`Scatter`; the common impls
+  // fall back to grouped Send/Recv via kHasNative* == false. AllToAll is
+  // native. Keep the constexpr gates next to the (protected) methods so a
+  // future SDK that adds the missing symbols is a one-line flip.
+  static constexpr bool kHasNativeGather = false;
+  static constexpr bool kHasNativeScatter = false;
+  static constexpr bool kHasNativeAllToAll = true;
+
+  static ReturnStatus Gather(const void* send_buff, void* recv_buff,
+                             size_t count, DataType data_type, int root,
+                             Comm comm, Stream stream) {
+    (void)send_buff;
+    (void)recv_buff;
+    (void)count;
+    (void)data_type;
+    (void)root;
+    (void)comm;
+    (void)stream;
+    LOG("Native BKCL `Gather` is unavailable; use the grouped fallback.");
+    return ReturnStatus::kNotSupported;
+  }
+
+  static ReturnStatus Scatter(const void* send_buff, void* recv_buff,
+                              size_t count, DataType data_type, int root,
+                              Comm comm, Stream stream) {
+    (void)send_buff;
+    (void)recv_buff;
+    (void)count;
+    (void)data_type;
+    (void)root;
+    (void)comm;
+    (void)stream;
+    LOG("Native BKCL `Scatter` is unavailable; use the grouped fallback.");
+    return ReturnStatus::kNotSupported;
+  }
+
+  static ReturnStatus AllToAll(const void* send_buff, void* recv_buff,
+                               size_t count, DataType data_type, Comm comm,
+                               Stream stream) {
+    return Check(
+        xccl_all_to_all(comm, send_buff, count, recv_buff, data_type, stream));
+  }
+
+  static Result GroupStart() { return xccl_group_start(); }
+
+  static Result GroupEnd() { return xccl_group_end(); }
 };
 
 }  // namespace infini::ccl

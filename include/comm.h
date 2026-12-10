@@ -26,6 +26,12 @@ infinicclResult_t infinicclFinalize(void);
 infinicclResult_t infinicclGetRank(int *rank);
 infinicclResult_t infinicclGetSize(int *size);
 
+// Capability query, answerable BEFORE any communicator exists: nonzero
+// when the backend compiled into this library requires every rank to see
+// all peer devices for point-to-point communication (ranks cannot narrow
+// their visible-device set via vendor visibility env vars).
+int infinicclRequiresFullPeerDeviceVisibility(void);
+
 // Communicator Management
 infinicclResult_t infinicclGetUniqueId(infinicclUniqueId *id);
 infinicclResult_t infinicclCommInitAll(infinicclComm_t *comm, int ndev,
