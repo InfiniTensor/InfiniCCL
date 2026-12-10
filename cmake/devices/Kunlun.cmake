@@ -34,18 +34,17 @@ function(infiniccl_detect_kunlun output)
 endfunction()
 
 function(infiniccl_configure_kunlun include_output runtime_library_output)
+    # Device file: only the XRE/XTDK device runtime (headers + libxpu*).
+    # `xccl.h`/`libbkcl` discovery belongs to `backends/BKCL.cmake`
+    # (`infiniccl_configure_bkcl`), which keeps the two layers decoupled.
     infiniccl_collect_kunlun_hints(_hints)
 
-    # `xccl.h` (communication API) ships in the XTDK `xccl/` tree; the XRE
-    # runtime headers (`xpu/runtime.h`) in `xre/`.
-    find_path(_INFINICCL_BKCL_INC NAMES xccl.h
-        HINTS ${_hints} PATH_SUFFIXES xccl/include include REQUIRED)
-    find_path(_INFINICCL_XRE_INC NAMES xpu/runtime.h
+    find_path(_INFINICCL_KUNLUN_XRE_INC NAMES xpu/runtime.h
         HINTS ${_hints} PATH_SUFFIXES xre/include include REQUIRED)
-    find_library(_INFINICCL_XPURT_LIB NAMES xpurt
+    find_library(_INFINICCL_KUNLUN_XPURT_LIB NAMES xpurt
         HINTS ${_hints} PATH_SUFFIXES xre/so lib lib64 REQUIRED)
 
-    set(${include_output} "${_INFINICCL_BKCL_INC};${_INFINICCL_XRE_INC}"
+    set(${include_output} "${_INFINICCL_KUNLUN_XRE_INC}" PARENT_SCOPE)
+    set(${runtime_library_output} "${_INFINICCL_KUNLUN_XPURT_LIB}"
         PARENT_SCOPE)
-    set(${runtime_library_output} "${_INFINICCL_XPURT_LIB}" PARENT_SCOPE)
 endfunction()

@@ -43,6 +43,14 @@ struct ActiveBackendsImpl {
 template <typename Key>
 using ActiveBackends = typename ActiveBackendsImpl<Key>::type;
 
+// True when the backend's point-to-point path requires every rank to see
+// all peer devices, so ranks cannot narrow their visible-device set via
+// vendor visibility env vars (XPU_VISIBLE_DEVICES et al.). The public
+// query is the RequiresFullPeerDeviceVisibility direct operation; the
+// trait name drops "Device" to leave that class name free for it.
+template <BackendType backend_type>
+struct RequiresFullPeerVisibility : std::false_type {};
+
 // Priority trait for backend selection.
 template <BackendType backend_type>
 struct BackendPriority {

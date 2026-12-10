@@ -17,8 +17,8 @@ namespace detail {
 inline ReturnStatus CheckBkclImpl(XCCLResult_t bkcl_result, const char* file,
                                   int line) {
   if (bkcl_result != XCCL_SUCCESS) {
-    std::cerr << "backend(bkcl) BKCL error code: " << bkcl_result
-              << " at line " << line << " in " << file << std::endl;
+    std::cerr << "backend(bkcl) BKCL error code: " << bkcl_result << " at line "
+              << line << " in " << file << std::endl;
     std::abort();
   }
   return ReturnStatus::kSuccess;

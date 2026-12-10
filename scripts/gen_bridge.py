@@ -42,7 +42,7 @@ BACKEND_COMMON_HEADERS = {
     "mccl": ["backends/ccl/mccl/type_map.h"],
     "cncl": ["backends/ccl/cncl/type_map.h"],
     "hccl": ["backends/ccl/hccl/type_map.h"],
-    "bkcl": ["backends/ccl/bkcl/type_map.h"],
+    "bkcl": ["backends/ccl/bkcl/type_map.h", "backends/ccl/bkcl/visibility.h"],
 }
 
 CCL_PROVIDER_BACKENDS = {

@@ -33,16 +33,16 @@ struct Runtime<Device::Type::kKunlun>
   static constexpr int MemcpyDeviceToHost = 2;
   static constexpr int MemcpyDeviceToDevice = 3;
 
-  static constexpr auto Check =
-      [](auto status, ReturnStatus err_code = ReturnStatus::kSystemError) {
-        if (status != XPU_SUCCESS) {
-          LOG(("Kunlun XRE error code: " +
-               std::to_string(static_cast<int>(status)))
-                  .c_str());
-          return err_code;
-        }
-        return ReturnStatus::kSuccess;
-      };
+  static constexpr auto Check = [](auto status,
+                                   ReturnStatus err_code =
+                                       ReturnStatus::kSystemError) {
+    if (status != XPU_SUCCESS) {
+      LOG(("Kunlun XRE error code: " + std::to_string(static_cast<int>(status)))
+              .c_str());
+      return err_code;
+    }
+    return ReturnStatus::kSuccess;
+  };
 
   static constexpr auto Malloc = [](void** ptr, size_t size) {
     return xpu_malloc(ptr, static_cast<std::uint64_t>(size));
@@ -50,8 +50,7 @@ struct Runtime<Device::Type::kKunlun>
 
   static constexpr auto Free = xpu_free;
 
-  static Error Memcpy(void* dst, const void* src, std::size_t count,
-                      int kind) {
+  static Error Memcpy(void* dst, const void* src, std::size_t count, int kind) {
     switch (kind) {
       case MemcpyHostToHost:
         std::memcpy(dst, src, count);

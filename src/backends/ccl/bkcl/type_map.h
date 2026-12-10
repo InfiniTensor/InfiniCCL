@@ -5,8 +5,8 @@
 
 #include <string>
 
-#include "backends/ccl/common/api.h"
 #include "backends/ccl/bkcl/api.h"
+#include "backends/ccl/common/api.h"
 #include "comm_impl.h"
 #include "data_type_impl.h"
 #include "logging.h"
