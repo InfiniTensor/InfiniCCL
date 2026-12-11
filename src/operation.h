@@ -15,38 +15,58 @@
 
 namespace infini::ccl {
 
+// Execution model of an operation.
+enum class OperationKind {
+  // Resolved through backend/device dispatch. Implementations are supplied
+  // by backend headers (default).
+  kBackend,
+  // Executed at the operation layer itself via `Key::Execute`, with no
+  // backend or device resolution, so always available. Descriptors live
+  // under `src/base/direct/`.
+  kDirect,
+};
+
 template <typename Key, BackendType backend_type = BackendType::kCount,
-          Device::Type device_type = Device::Type::kCount>
+          Device::Type device_type = Device::Type::kCount,
+          OperationKind operation_kind = OperationKind::kBackend>
 class Operation {
  public:
   template <typename... Args>
   static auto Call(Args &&...args) {
-    constexpr BackendType kBestBack =
-        ListGetBest<BackendPriority>(ActiveBackends<Key>{});
-    constexpr Device::Type kBestDev =
-        ListGetBest<DevicePriority>(ActiveDevices<Key>{});
+    if constexpr (operation_kind == OperationKind::kDirect) {
+      return Key::Execute(std::forward<Args>(args)...);
+    } else {
+      constexpr BackendType kBestBack =
+          ListGetBest<BackendPriority>(ActiveBackends<Key>{});
+      constexpr Device::Type kBestDev =
+          ListGetBest<DevicePriority>(ActiveDevices<Key>{});
 
-    return Call(kBestBack, kBestDev, std::forward<Args>(args)...);
+      return Call(kBestBack, kBestDev, std::forward<Args>(args)...);
+    }
   }
 
   template <typename... Args>
   static auto Call(BackendType backend, Device::Type device, Args &&...args) {
-    return DispatchFunc<ActiveBackends<Key>, ActiveDevices<Key>>(
-        {static_cast<int64_t>(backend), static_cast<int64_t>(device)},
-        [&](auto resolved_list) {
-          constexpr BackendType kBackend =
-              static_cast<BackendType>(ListGet<0>(resolved_list));
-          constexpr Device::Type kDevice =
-              static_cast<Device::Type>(ListGet<1>(resolved_list));
+    if constexpr (operation_kind == OperationKind::kDirect) {
+      return Key::Execute(std::forward<Args>(args)...);
+    } else {
+      return DispatchFunc<ActiveBackends<Key>, ActiveDevices<Key>>(
+          {static_cast<int64_t>(backend), static_cast<int64_t>(device)},
+          [&](auto resolved_list) {
+            constexpr BackendType kBackend =
+                static_cast<BackendType>(ListGet<0>(resolved_list));
+            constexpr Device::Type kDevice =
+                static_cast<Device::Type>(ListGet<1>(resolved_list));
 
-          if constexpr (IsSupportedCombination<kBackend, kDevice>::value) {
-            return Key::template Execute<kBackend, kDevice>(
-                std::forward<Args>(args)...);
-          } else {
-            return ReturnStatus::kNotSupported;
-          }
-        },
-        "Operation::Call");
+            if constexpr (IsSupportedCombination<kBackend, kDevice>::value) {
+              return Key::template Execute<kBackend, kDevice>(
+                  std::forward<Args>(args)...);
+            } else {
+              return ReturnStatus::kNotSupported;
+            }
+          },
+          "Operation::Call");
+    }
   }
 
  protected:
@@ -93,6 +113,10 @@ class Operation {
     return ((backend == backends) || ...);
   }
 };
+
+template <typename Key>
+using DirectOperation = Operation<Key, BackendType::kCount,
+                                  Device::Type::kCount, OperationKind::kDirect>;
 
 }  // namespace infini::ccl
 

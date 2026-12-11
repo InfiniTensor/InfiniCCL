@@ -35,6 +35,20 @@ function(infiniccl_configure_cncl include_output library_output)
         message(FATAL_ERROR "CNCL backend requires Cambricon device support. Please enable `WITH_CAMBRICON`.")
     endif()
     _infiniccl_find_cncl(_INFINICCL_CNCL TRUE _include _library)
+
+    set(_api_operations
+        "AllToAll|cnclAlltoAll(nullptr, nullptr, 0, cnclFloat32, nullptr, nullptr)"
+        "Scatter|cnclScatter(nullptr, nullptr, 0, cnclFloat32, 0, nullptr, nullptr)"
+        "Gather|cnclGather(nullptr, nullptr, 0, cnclFloat32, 0, nullptr, nullptr)"
+    )
+    infiniccl_configure_ccl_capabilities(
+        PROVIDER cncl
+        HEADER "cncl.h"
+        OPS ${_api_operations}
+        INCLUDES "${_include}"
+        LIBRARIES "${_library}"
+    )
+
     set(${include_output} "${_include}" PARENT_SCOPE)
     set(${library_output} "${_library}" PARENT_SCOPE)
 endfunction()

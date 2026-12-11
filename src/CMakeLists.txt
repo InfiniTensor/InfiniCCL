@@ -372,7 +372,7 @@ add_custom_command(
             "${DEV_STR}"
             "${BACK_STR}"
     DEPENDS "${PROJECT_SOURCE_DIR}/scripts/gen_bridge.py"
-            "${PROJECT_SOURCE_DIR}/include/comm.h"
+            ${PUBLIC_HEADERS}
             "${BRIDGE_DEPENDENCY_MANIFEST}"
             ${BASE_IMPL_SRCS}
             ${BRIDGE_DEP_HEADERS}

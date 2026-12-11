@@ -63,40 +63,76 @@ def snake_to_camel(name):
     return clean_name[0].upper() + clean_name[1:]
 
 
-def parse_signatures(header_path):
-    """Extracts function metadata from the public C header."""
+def parse_signatures(header_paths):
+    """Extracts function metadata from the public C headers.
+
+    The caller supplies the explicit public declaration headers.
+    Later declarations of an already-seen name are ignored,
+    so header ordering does not matter.
+    """
     signatures = []
-    regex = r"(infinicclResult_t)\s+(infiniccl\w+)\s*\((.*?)\);"
-    if not os.path.exists(header_path):
-        return signatures
+    seen_names = set()
+    regex = r"((?:const\s+)?[\w:]+(?:\s*\*)?)\s*(infiniccl\w+)\s*\((.*?)\);"
 
-    with open(header_path, "r") as f:
-        content = f.read()
-        for m in re.finditer(regex, content, re.DOTALL):
-            ret_type, func_name, params_raw = m.group(1), m.group(2), m.group(3).strip()
+    for header_path in header_paths:
+        if not os.path.exists(header_path):
+            continue
 
-            param_names = []
-            if params_raw and params_raw != "void":
-                for p in params_raw.split(","):
-                    # Extract the variable name (last word before comma/bracket).
-                    param_names.append(p.strip().split()[-1].replace("*", ""))
+        with open(header_path, "r") as f:
+            content = f.read()
+            for m in re.finditer(regex, content, re.DOTALL):
+                ret_type, func_name, params_raw = (
+                    m.group(1).strip(),
+                    m.group(2),
+                    m.group(3).strip(),
+                )
+                if func_name in seen_names:
+                    continue
+                seen_names.add(func_name)
 
-            signatures.append(
-                {
-                    "ret": ret_type,
-                    "name": func_name,
-                    "params": params_raw,
-                    "args": ", ".join(param_names),
-                    "key": snake_to_camel(func_name),
-                }
-            )
+                param_names = []
+                if params_raw and params_raw != "void":
+                    for p in params_raw.split(","):
+                        # Extract the variable name (last word before comma/bracket).
+                        param_names.append(p.strip().split()[-1].replace("*", ""))
+
+                signatures.append(
+                    {
+                        "ret": ret_type,
+                        "name": func_name,
+                        "params": params_raw,
+                        "args": ", ".join(param_names),
+                        "key": snake_to_camel(func_name),
+                    }
+                )
     return signatures
 
 
 def generate(project_root, output_dir, devices, backends):
     src_dir = os.path.join(project_root, "src")
     base_dir = os.path.join(src_dir, "base")
-    header_path = os.path.join(project_root, "include/comm.h")
+    public_header_dir = os.path.join(project_root, "include")
+    direct_dir = os.path.join(base_dir, "direct")
+
+    # Public headers declaring the exported C ABI. Keep this list explicit:
+    # `data_type.h` and `return_status.h` define public types, while
+    # `comm.h` and `version.h` declare the functions to bridge.
+    header_paths = [
+        os.path.join(public_header_dir, name)
+        for name in ("comm.h", "version.h")
+        if os.path.exists(os.path.join(public_header_dir, name))
+    ]
+
+    # Direct operations are executed at the operation layer itself. They never join
+    # backend implementation discovery and always get a bridge wrapper.
+    direct_ops = set()
+    direct_includes = []
+    if os.path.exists(direct_dir):
+        for name in sorted(os.listdir(direct_dir)):
+            if not name.endswith(".h"):
+                continue
+            direct_ops.add(name[:-2])
+            direct_includes.append(os.path.join("base", "direct", name))
 
     # Get the list of all operations defined in the base directory.
     ops_in_base = (
@@ -104,7 +140,7 @@ def generate(project_root, output_dir, devices, backends):
         if os.path.exists(base_dir)
         else []
     )
-    sigs = parse_signatures(header_path)
+    sigs = parse_signatures(header_paths)
 
     # 1. Generate `backend_manifest.h`.
     implemented_ops = set()
@@ -115,6 +151,10 @@ def generate(project_root, output_dir, devices, backends):
     ]
 
     found_devices = []
+
+    if direct_includes:
+        manifest_lines.append("\n// --- DIRECT OPERATIONS ---")
+        manifest_lines.extend(f'#include "{path}"' for path in direct_includes)
 
     # Process Active Devices
     for dev in devices:
@@ -196,8 +236,17 @@ def generate(project_root, output_dir, devices, backends):
             r"^infiniccl_", "", re.sub(r"(?<!^)(?=[A-Z])", "_", s["name"])
         ).lower()
 
-        # Check if this operation is supported by the compiled backend configuration
-        if op_filename in implemented_ops or s["key"].lower() in implemented_ops:
+        # Direct operations are always available; backend-dispatched
+        # operations require a matching backend implementation in this
+        # build configuration.
+        is_direct = op_filename in direct_ops or s["key"].lower() in direct_ops
+        wrapper = "DirectOperation" if is_direct else "Operation"
+        if (
+            op_filename in direct_ops
+            or s["key"].lower() in direct_ops
+            or op_filename in implemented_ops
+            or s["key"].lower() in implemented_ops
+        ):
             params_list = s["params"].split(",")
             args_with_casts = []
             for p in params_list:
@@ -217,8 +266,17 @@ def generate(project_root, output_dir, devices, backends):
                     args_with_casts.append(arg_name)
 
             casted_args_str = ", ".join(args_with_casts)
-            body = f"    return static_cast<{s['ret']}>(Operation<{s['key']}>::Call({casted_args_str}));"
+            call = f"{wrapper}<{s['key']}>::Call({casted_args_str})"
+            if s["ret"] == "void":
+                body = f"    {call};"
+            else:
+                body = f"    return static_cast<{s['ret']}>({call});"
         else:
+            if s["ret"] != "infinicclResult_t":
+                raise ValueError(
+                    f"Cannot generate unsupported API {s['name']} "
+                    f"with return type {s['ret']}"
+                )
             body = f"    return static_cast<{s['ret']}>(ReturnStatus::kNotSupported);"
 
         bridge_lines.append(f"\n{s['ret']} {s['name']}({s['params']}) {{\n{body}\n}}")
