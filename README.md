@@ -267,9 +267,9 @@ Other ways to check the version:
   `INFINICCL_VERSION_STRING`, and `INFINICCL_VERSION_CODE` from the public headers.
   Use `INFINICCL_VERSION(major, minor, patch)` for version comparisons. These
   describe the headers, which can differ from the library loaded at runtime.
-- With CMake, use `find_package(InfiniCCL 0.1.0 REQUIRED)` to request a compatible
-  installed package. `InfiniCCL_VERSION` reports the package version after
-  `find_package`; it does not query the loaded library.
+- With CMake, use `find_package(InfiniCCL <version> REQUIRED)` to request a
+  compatible installed package. `InfiniCCL_VERSION` reports the package version
+  after `find_package`; it does not query the loaded library.
 - Build and run the standalone example `examples/version.cc`. It prints both header and runtime versions.
 
 #### Recommended: `find_package(InfiniCCL)`
