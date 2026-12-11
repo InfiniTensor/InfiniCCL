@@ -1,6 +1,7 @@
 # Build artifacts
 /build/
 include/infiniccl.h
+include/version.h
 
 # Prerequisites
 *.d
