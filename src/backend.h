@@ -15,13 +15,14 @@ enum class BackendType : int8_t {
   kRccl = 4,
   kCncl = 5,
   kHccl = 6,
+  kBkcl = 7,
   kCount
 };
 
 using AllBackendTypes =
     List<BackendType::kOmpi, BackendType::kGloo, BackendType::kNccl,
          BackendType::kMccl, BackendType::kRccl, BackendType::kCncl,
-         BackendType::kHccl>;
+         BackendType::kHccl, BackendType::kBkcl>;
 
 template <typename Key, BackendType>
 struct BackendEnabled : std::false_type {};
@@ -41,6 +42,12 @@ struct ActiveBackendsImpl {
 
 template <typename Key>
 using ActiveBackends = typename ActiveBackendsImpl<Key>::type;
+
+// True when the backend's point-to-point path requires every rank to see
+// all peer devices, so ranks cannot narrow their visible-device set via
+// vendor visibility env vars (XPU_VISIBLE_DEVICES et al.).
+template <BackendType backend_type>
+struct RequiresFullPeerDeviceVisibility : std::false_type {};
 
 // Priority trait for backend selection.
 template <BackendType backend_type>
@@ -70,6 +77,11 @@ struct BackendPriority<BackendType::kCncl> {
 
 template <>
 struct BackendPriority<BackendType::kHccl> {
+  static constexpr int value = 10;
+};
+
+template <>
+struct BackendPriority<BackendType::kBkcl> {
   static constexpr int value = 10;
 };
 

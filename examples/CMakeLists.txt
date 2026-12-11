@@ -88,6 +88,10 @@ foreach(source_file ${EXAMPLE_SOURCES})
 
     # Explicitly allow examples to "peek" into the internal `src` and binary dirs.
     # This is necessary because these were marked `PRIVATE` in the library's CMake.
+    if(WITH_BKCL)
+        target_include_directories(${target_name} PRIVATE ${KUNLUN_INC} ${BKCL_INC})
+        target_link_libraries(${target_name} PRIVATE ${KUNLUN_XPURT_LIB} ${BKCL_LIB})
+    endif()
     target_include_directories(${target_name} PRIVATE 
         ${CMAKE_CURRENT_SOURCE_DIR}
         "${PROJECT_SOURCE_DIR}/src"         # For internal templates like `runtime.h`.
