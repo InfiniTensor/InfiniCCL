@@ -256,6 +256,22 @@ Within the program, just include:
 #include <infiniccl/infiniccl.h>
 ```
 
+#### Query the InfiniCCL version
+
+Like NCCL's `ncclGetVersion`, `infinicclGetVersion(int *version)` returns the
+version of the loaded InfiniCCL library. See `examples/version.cc` for usage.
+
+Other ways to check the version:
+
+- At compile time, use `INFINICCL_MAJOR`, `INFINICCL_MINOR`, `INFINICCL_PATCH`,
+  `INFINICCL_VERSION_STRING`, and `INFINICCL_VERSION_CODE` from the public headers.
+  Use `INFINICCL_VERSION(major, minor, patch)` for version comparisons. These
+  describe the headers, which can differ from the library loaded at runtime.
+- With CMake, use `find_package(InfiniCCL 0.1.0 REQUIRED)` to request a compatible
+  installed package. `InfiniCCL_VERSION` reports the package version after
+  `find_package`; it does not query the loaded library.
+- Build and run the standalone example `examples/version.cc`. It prints both header and runtime versions.
+
 #### Recommended: `find_package(InfiniCCL)`
 
 The simplest way to consume InfiniCCL is through `find_package`. This pulls in the

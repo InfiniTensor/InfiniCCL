@@ -1,0 +1,31 @@
+#ifndef INFINI_CCL_VERSION_H_
+#define INFINI_CCL_VERSION_H_
+
+#include "return_status.h"
+
+// clang-format off
+#define INFINICCL_MAJOR @PROJECT_VERSION_MAJOR@
+#define INFINICCL_MINOR @PROJECT_VERSION_MINOR@
+#define INFINICCL_PATCH @PROJECT_VERSION_PATCH@
+// clang-format on
+#define INFINICCL_VERSION_STRING "@PROJECT_VERSION@"
+
+// Encode versions using the current NCCL convention.
+#define INFINICCL_VERSION(major, minor, patch) \
+  (((major)*10000) + ((minor)*100) + (patch))
+#define INFINICCL_VERSION_CODE \
+  INFINICCL_VERSION(INFINICCL_MAJOR, INFINICCL_MINOR, INFINICCL_PATCH)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Return the loaded InfiniCCL library's version code without initialization.
+// A null `version` returns `infinicclInvalidArgument`.
+infinicclResult_t infinicclGetVersion(int *version);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // INFINI_CCL_VERSION_H_
