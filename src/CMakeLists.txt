@@ -369,6 +369,7 @@ endif()
 
 # HCCL
 if(WITH_HCCL)
+    target_compile_definitions(infiniccl PRIVATE INFINICCL_WITH_HCCL)
     list(APPEND BACKEND_LIST "hccl")
     if(WITH_ASCEND)
         target_sources(infiniccl PRIVATE backends/ccl/hccl/ascend/average.cc)
