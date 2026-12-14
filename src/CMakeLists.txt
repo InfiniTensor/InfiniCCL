@@ -329,6 +329,7 @@ endif()
 
 # HCCL
 if(WITH_HCCL)
+    target_compile_definitions(infiniccl PRIVATE INFINICCL_WITH_HCCL)
     list(APPEND BACKEND_LIST "hccl")
     file(GLOB_RECURSE HCCL_SRCS "backends/ccl/hccl/*.cc" "backends/ccl/hccl/*.cpp")
     

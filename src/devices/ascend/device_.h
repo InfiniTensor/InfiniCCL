@@ -11,7 +11,7 @@ template <>
 struct DeviceEnabled<Device::Type::kAscend> : std::true_type {};
 
 template <>
-MemorySpace GetMemorySpace<Device::Type::kAscend>(const void* ptr) {
+inline MemorySpace GetMemorySpace<Device::Type::kAscend>(const void* ptr) {
   if (!ptr) {
     return MemorySpace::kHost;
   }
