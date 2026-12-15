@@ -28,6 +28,7 @@ set(WITH_CPU ON CACHE INTERNAL "CPU backend is always enabled")
 # --- BACKEND OPTIONS (Communication Protocols) ---
 # =========================================================
 option(WITH_OMPI "Enable OpenMPI backend" OFF)
+option(INFINICCL_DEFAULT_TO_OMPI "Use OpenMPI when no communication backend is selected" ON)
 option(WITH_MPICH "Enable MPICH backend" OFF)
 option(WITH_NCCL "Enable NCCL backend"    OFF)
 option(WITH_MCCL "Enable MCCL backend"    OFF)
@@ -173,7 +174,7 @@ if(AUTO_DETECT_BACKENDS)
 endif()
 
 # Fallback: If no backends are enabled or auto-detected, fall back to OpenMPI as the default bootstrap profile.
-if(NOT WITH_OMPI AND NOT WITH_MPICH AND NOT WITH_NCCL AND NOT WITH_MCCL AND NOT WITH_CNCL AND NOT WITH_HCCL)
+if(INFINICCL_DEFAULT_TO_OMPI AND NOT WITH_OMPI AND NOT WITH_MPICH AND NOT WITH_NCCL AND NOT WITH_MCCL AND NOT WITH_CNCL AND NOT WITH_HCCL)
     set(WITH_OMPI ON)
     message(STATUS "No backend specified or detected. Defaulting to `WITH_OMPI=ON`")
 endif()
