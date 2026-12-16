@@ -34,7 +34,7 @@ function(infiniccl_detect_kunlun output)
 endfunction()
 
 function(infiniccl_configure_kunlun include_output runtime_library_output)
-    # Device file: only the XRE/XTDK device runtime (headers + libxpu*).
+    # Device file: only the XRE/XTDK device runtime (headers + `libxpu*`).
     # `xccl.h`/`libbkcl` discovery belongs to `backends/BKCL.cmake`
     # (`infiniccl_configure_bkcl`), which keeps the two layers decoupled.
     infiniccl_collect_kunlun_hints(_hints)

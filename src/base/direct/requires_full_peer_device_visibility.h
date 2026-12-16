@@ -17,6 +17,7 @@ namespace infini::ccl {
 class RequiresFullPeerDeviceVisibility
     : public DirectOperation<RequiresFullPeerDeviceVisibility> {
  public:
+  template <typename Tag = void>
   static ReturnStatus Execute(int *requires_full_visibility) {
     if (requires_full_visibility == nullptr) {
       return ReturnStatus::kInvalidArgument;

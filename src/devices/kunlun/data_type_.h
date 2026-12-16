@@ -9,7 +9,7 @@
 namespace infini::ccl {
 
 // The kunlun 16-bit payload layout is identical to CPU's; reuse those
-// definitions (the generated manifest includes both data_type_ headers in
+// definitions (the generated manifest includes both `data_type_` headers in
 // one TU, so redefining them here would break the build).
 #include "devices/cpu/data_type_.h"
 

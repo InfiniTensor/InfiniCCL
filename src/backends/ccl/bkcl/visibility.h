@@ -6,7 +6,7 @@
 namespace infini::ccl {
 
 // BKCL p2p requires every rank to see all peer devices — ranks cannot
-// narrow their visible-device set (XPU_VISIBLE_DEVICES et al.).
+// narrow their visible-device set (`XPU_VISIBLE_DEVICES` et al.).
 template <>
 struct RequiresFullPeerVisibility<BackendType::kBkcl> : std::true_type {};
 

@@ -49,10 +49,10 @@ template <>
 struct IsSupportedCombination<BackendType::kBkcl, Device::Type::kKunlun>
     : std::true_type {};
 
-// MPI staging relies on GetMemorySpace to tell host from device memory;
+// MPI staging relies on `GetMemorySpace` to tell host from device memory;
 // the kunlun backend cannot answer that query (XRE has no pointer-attribute
-// lookup) and reports kUnknown, which the generic path treats as host
-// memory and would memcpy device pointers directly. Keep MPI+kunlun out of
+// lookup) and reports `kUnknown`, which the generic path treats as host
+// memory and would `memcpy` device pointers directly. Keep MPI+kunlun out of
 // the supported matrix so such a combination fails at plan time.
 template <>
 struct IsSupportedCombination<BackendType::kOmpi, Device::Type::kKunlun>

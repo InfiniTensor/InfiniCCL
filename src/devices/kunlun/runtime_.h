@@ -27,10 +27,13 @@ struct Runtime<Device::Type::kKunlun>
 
   static constexpr Device::Type kDeviceType = Device::Type::kKunlun;
 
-  // Follows the InfiniRT/backend-neutral 0..3 MemcpyKind convention.
+  // Follows the InfiniRT/backend-neutral 0..3 `MemcpyKind` convention.
   static constexpr int MemcpyHostToHost = 0;
+
   static constexpr int MemcpyHostToDevice = 1;
+
   static constexpr int MemcpyDeviceToHost = 2;
+
   static constexpr int MemcpyDeviceToDevice = 3;
 
   static constexpr auto Check = [](auto status,

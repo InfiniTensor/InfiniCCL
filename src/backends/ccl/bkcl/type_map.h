@@ -14,7 +14,7 @@
 namespace infini::ccl {
 
 // XCCL supports float/float16/bfloat16/float64/int32/int64/uint8 only. There
-// is no "unsupported" enumerator, so -1 is used as the ConstexprMap sentinel
+// is no "unsupported" enumerator, so -1 is used as the `ConstexprMap` sentinel
 // and rejected before reaching the library.
 constexpr XCCLDataType kBkclUnsupported = static_cast<XCCLDataType>(-1);
 
