@@ -140,6 +140,7 @@ cmake .. -DWITH_NVIDIA=ON -DWITH_OMPI=ON
 | `WITH_ASCEND`     | Enable Ascend NPU support | `OFF` |
 | `WITH_HYGON`      | Enable HYGON DCU support  | `OFF` |
 | `WITH_THEAD`      | Enable T-Head PPU support  | `OFF` |
+| `WITH_KUNLUN`     | Enable Kunlun XPU support | `OFF` |
 | `WITH_CPU`        | CPU support (always enabled) | `ON` (internal, not user‑settable) |
 | **Backend (Communication) Options** |||
 | `WITH_OMPI`   | Enable OpenMPI backend | `ON` if no backend specified, otherwise `OFF` |
@@ -148,6 +149,7 @@ cmake .. -DWITH_NVIDIA=ON -DWITH_OMPI=ON
 | `WITH_MCCL`   | Enable MCCL backend | `OFF` |
 | `WITH_CNCL`   | Enable CNCL backend | `OFF` |
 | `WITH_HCCL`   | Enable HCCL backend | `OFF` |
+| `WITH_BKCL`   | Enable BKCL (Kunlun XCCL) backend | `OFF` |
 | **Miscellaneous** |||
 | `AUTO_DETECT_DEVICES` | Automatically detect available devices and enable corresponding support | `ON` |
 | `AUTO_DETECT_BACKENDS` | Automatically detect available communication backends and enable corresponding support | `OFF` |
@@ -193,7 +195,7 @@ After having a successful build and a complete `cluster.yaml`, we are ready for 
 | `nodes[].ip` | Yes | Node | Node IP address or hostname. Use `localhost` or `127.0.0.1` for the local node. |
 | `nodes[].user` | No | Node | SSH user for this node. Overrides `common_user`. |
 | `nodes[].dir` | No | Node | Node-specific project source directory. Overrides `common_dir` for this node and is useful when the project path differs across hosts. |
-| `nodes[].type` | Yes | Node | Architecture/build label used in build, install, and wrapper paths. Common values include `cpu`, `nvidia`, `iluvatar`, `metax`, `moore`, `cambricon`, `hygon`, and `t-head`. |
+| `nodes[].type` | Yes | Node | Architecture/build label used in build, install, and wrapper paths. Common values include `cpu`, `nvidia`, `iluvatar`, `metax`, `moore`, `cambricon`, `hygon`, `t-head`, and `kunlun`. |
 | `nodes[].slots` | No | Node | Number of processes to launch on this node. This usually matches the number of devices assigned to the node. Defaults to `8`. |
 | `nodes[].cmake_flags` | No | Node | Node-specific CMake options used during `--build`, such as `-DUSE_CUDA=ON` or `-DUSE_MACA=ON`. Overrides global `cmake_flags` for this node. |
 | `nodes[].backend_env` | No | Node | Node-specific runtime environment variables, such as `CUDA_VISIBLE_DEVICES`, `UCX_TLS`, or `UCX_NET_DEVICES`. Overrides or prepends to global `backend_env` values for this node. |
@@ -368,6 +370,9 @@ export LD_LIBRARY_PATH=${INFINI_INSTALL}/lib:$LD_LIBRARY_PATH
 | **Cambricon**  | Full | Requires CNToolKit and `NEUWARE_HOME` to be set. |
 | **HYGON**      | Full | Requires HYGON DTK and HYHAL. |
 | **T-Head**     | Full | Requires T-Head SDK. |
+| **Kunlun**     | Partial | Requires Kunlun XTDK and `KUNLUN_HOME` (default `/usr/local/xtdk`) to be set. MPI staging is currently unavailable on Kunlun XPU, so the `BKCL` backend is required for collectives. |
+
+> P.S. Partial support means that the marked platforms are not guaranteed to be actively maintained or tested with every update
 
 </details>
 
@@ -382,6 +387,7 @@ export LD_LIBRARY_PATH=${INFINI_INSTALL}/lib:$LD_LIBRARY_PATH
 | **MCCL** | Partial | `WITH_MCCL=ON` | Requires MetaX or Moore MCCL. Currently available when `WITH_METAX=ON` or `WITH_MOORE=ON`.|
 | **CNCL** | Partial | `WITH_CNCL=ON` | Requires Cambricon CNCL. Available only when `WITH_CAMBRICON=ON`.|
 | **HCCL** | Partial | `WITH_HCCL=ON` | Requires Ascend CANN, the ACLNN division header and `libopapi`. Available only when `WITH_ASCEND=ON`.|
+| **BKCL** | Partial | `WITH_BKCL=ON` | Requires Kunlun XTDK XCCL and `libbkcl`. Available only when `WITH_KUNLUN=ON`.|
 
 </details>
 

@@ -61,6 +61,7 @@ Please check all the platforms and/or backends this PR affects (i.e., code is to
 - [ ] HYGON DCU
 - [ ] T-Head PPU
 - [ ] Ascend NPU
+- [ ] Kunlun XPU
 
 ### Backend
 
@@ -70,6 +71,7 @@ Please check all the platforms and/or backends this PR affects (i.e., code is to
 - [ ] MCCL
 - [ ] CNCL
 - [ ] HCCL
+- [ ] BKCL
 
 ## Performance Impact
 
@@ -115,6 +117,7 @@ See `CONTRIBUTING.md` § Pull Requests for the official testing requirements and
 - [ ] HYGON DCU
 - [ ] T-Head PPU
 - [ ] Ascend NPU
+- [ ] Kunlun XPU
 
 ### Test Involved Backend
 
@@ -124,6 +127,7 @@ See `CONTRIBUTING.md` § Pull Requests for the official testing requirements and
 - [ ] MCCL
 - [ ] CNCL
 - [ ] HCCL
+- [ ] BKCL
 
 ---
 
