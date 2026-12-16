@@ -1,5 +1,5 @@
-#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Scatter_H_
-#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Scatter_H_
+#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_SCATTER_H_
+#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_SCATTER_H_
 
 #include "backends/ccl/common/impl/scatter.h"
 
@@ -14,4 +14,4 @@ struct BackendEnabled<Scatter, BackendType::kBkcl> : std::true_type {};
 
 }  // namespace infini::ccl
 
-#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Scatter_H_
+#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_SCATTER_H_

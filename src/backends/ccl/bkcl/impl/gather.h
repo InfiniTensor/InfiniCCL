@@ -1,5 +1,5 @@
-#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Gather_H_
-#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Gather_H_
+#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_GATHER_H_
+#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_GATHER_H_
 
 #include "backends/ccl/common/impl/gather.h"
 
@@ -14,4 +14,4 @@ struct BackendEnabled<Gather, BackendType::kBkcl> : std::true_type {};
 
 }  // namespace infini::ccl
 
-#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Gather_H_
+#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_GATHER_H_

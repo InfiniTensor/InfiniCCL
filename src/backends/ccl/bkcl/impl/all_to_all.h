@@ -1,5 +1,5 @@
-#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_AllToAll_H_
-#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_AllToAll_H_
+#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_ALL_TO_ALL_H_
+#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_ALL_TO_ALL_H_
 
 #include "backends/ccl/common/impl/all_to_all.h"
 
@@ -14,4 +14,4 @@ struct BackendEnabled<AllToAll, BackendType::kBkcl> : std::true_type {};
 
 }  // namespace infini::ccl
 
-#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_AllToAll_H_
+#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_ALL_TO_ALL_H_

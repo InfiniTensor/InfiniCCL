@@ -1,5 +1,5 @@
-#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Reduce_H_
-#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Reduce_H_
+#ifndef INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_REDUCE_H_
+#define INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_REDUCE_H_
 
 #include "backends/ccl/common/impl/reduce.h"
 
@@ -14,4 +14,4 @@ struct BackendEnabled<Reduce, BackendType::kBkcl> : std::true_type {};
 
 }  // namespace infini::ccl
 
-#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_Reduce_H_
+#endif  // INFINI_CCL_BACKENDS_CCL_BKCL_IMPL_REDUCE_H_
