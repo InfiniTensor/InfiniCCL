@@ -280,6 +280,23 @@ if(WITH_HYGON)
     set_source_files_properties(${HYGON_SRCS} PROPERTIES LANGUAGE CXX)
 
     target_sources(infiniccl PRIVATE ${HYGON_SRCS})
+    if(WITH_NCCL)
+        find_path(_peer_include infini/rt/hygon/peer_memory.h
+            HINTS "$ENV{INFINI_RT_ROOT}/include" "$ENV{INFINI_ROOT}/include")
+        if(_peer_include)
+            find_program(_hipcc hipcc HINTS "${DTK_ROOT}/bin" REQUIRED)
+            set(_peer_src "${CMAKE_CURRENT_SOURCE_DIR}/backends/ccl/nccl/hygon/small_all_reduce.hip")
+            set(_peer_obj "${CMAKE_CURRENT_BINARY_DIR}/small_all_reduce.o")
+            add_custom_command(OUTPUT "${_peer_obj}"
+                COMMAND "${_hipcc}" -O3 -fPIC -std=c++17 --offload-arch=gfx936
+                    "-I${_peer_include}" "-I${NCCL_INC}" -c "${_peer_src}" -o "${_peer_obj}"
+                DEPENDS "${_peer_src}" "${_peer_include}/infini/rt/hygon/peer_memory.h"
+                VERBATIM)
+            set_source_files_properties("${_peer_obj}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+            target_sources(infiniccl PRIVATE "${_peer_obj}")
+            target_compile_definitions(infiniccl PRIVATE INFINICCL_TP8=1)
+        endif()
+    endif()
     target_include_directories(infiniccl PRIVATE ${HYGON_HIP_INCLUDE_DIR})
     target_compile_definitions(infiniccl PRIVATE ${HYGON_HIP_DEFINITIONS})
     target_link_libraries(infiniccl PRIVATE ${HYGON_HIP_RUNTIME_LIB})
