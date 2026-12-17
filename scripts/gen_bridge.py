@@ -41,7 +41,6 @@ BACKEND_COMMON_HEADERS = {
     "nccl": ["backends/ccl/nccl/type_map.h"],
     "mccl": ["backends/ccl/mccl/type_map.h"],
     "cncl": ["backends/ccl/cncl/type_map.h"],
-    "hccl": ["backends/ccl/hccl/type_map.h"],
     "bkcl": ["backends/ccl/bkcl/type_map.h", "backends/ccl/bkcl/visibility.h"],
 }
 
@@ -193,6 +192,9 @@ def generate(project_root, output_dir, devices, backends):
                 provider_path = f"{provider_root}/{provider_dir}/api.h"
                 if os.path.exists(os.path.join(src_dir, provider_path)):
                     manifest_lines.append(f'#include "{provider_path}"')
+                    type_map = f"{provider_root}/{provider_dir}/type_map.h"
+                    if os.path.exists(os.path.join(src_dir, type_map)):
+                        manifest_lines.append(f'#include "{type_map}"')
 
         for rel_path in BACKEND_COMMON_HEADERS.get(bb, []):
             if os.path.exists(os.path.join(src_dir, rel_path)):
