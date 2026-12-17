@@ -39,6 +39,11 @@ foreach(source_file ${EXAMPLE_SOURCES})
         target_link_libraries(${target_name} PRIVATE CUDA::cudart)
     endif()
 
+    if(WITH_MARS)
+        target_include_directories(${target_name} PRIVATE ${_INFINICCL_MARS_INC})
+        target_link_libraries(${target_name} PRIVATE ${_INFINICCL_MARS_RUNTIME_LIB})
+    endif()
+
     if(WITH_METAX)
         target_link_libraries(${target_name} PRIVATE ${MACA_RUNTIME_LIB})
         target_compile_options(${target_name} PRIVATE "-x" "maca")
