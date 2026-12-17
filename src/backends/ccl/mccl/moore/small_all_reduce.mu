@@ -11,8 +11,6 @@
 
 #include "backends/ccl/mccl/moore/api.h"
 #include "devices/moore/small_all_reduce.cuh"
-#include "backends/ccl/common/comm_instance.h"
-#include "return_status.h"
 
 namespace infini::ccl {
 namespace {
@@ -324,119 +322,6 @@ Api::Result Api::AllReduce(const void* send, void* receive, size_t count,
   MUSA_TRY(musaEventRecord(comm->completed, comm->stream));
   MUSA_TRY(musaStreamWaitEvent(stream, comm->completed, 0));
   return mcclSuccess;
-}
-
-
-namespace {
-using Bf16 = __mt_bfloat16;
-template <int Width>
-struct alignas(Width * 2) PostSlice {
-  Bf16 v[Width];
-};
-
-// A CTA owns identical columns on all peers. Preserve the rank order,
-// round the reduction to BF16, then evaluate all four residual channels.
-template <int Width, bool Reduce>
-__global__ void ReducePost(moore_detail::Pointers p, const Bf16* residual,
-                           const float* post, const float* comb, Bf16* out,
-                           int rank) {
-  const int t = blockIdx.x * blockDim.x + threadIdx.x;
-  const int token = t / (4096 / Width), h = t % (4096 / Width);
-  using S = PostSlice<Width>;
-  const float* coef = comb + token * 16;
-  const float* add = post + token * 4;
-  S rows[4];
-#pragma unroll
-  for (int i = 0; i < 4; ++i)
-    rows[i] = reinterpret_cast<const S*>(
-        residual)[(token * 4 + i) * (4096 / Width) + h];
-  if constexpr (Reduce) moore_detail::barrier<8, true>(p, rank);
-  float values[Width] = {};
-#pragma unroll
-  for (int g = 0; g < (Reduce ? 8 : 1); ++g) {
-    S v = reinterpret_cast<const S*>(p.input[g])[t];
-#pragma unroll
-    for (int l = 0; l < Width; ++l) values[l] += float(v.v[l]);
-  }
-  if constexpr (Reduce) moore_detail::barrier<8, false, true>(p, rank);
-#pragma unroll
-  for (int j = 0; j < 4; ++j) {
-    S y;
-#pragma unroll
-    for (int l = 0; l < Width; ++l) {
-      float z = add[j] * __bfloat162float(__float2bfloat16_rn(values[l]));
-#pragma unroll
-      for (int i = 0; i < 4; ++i)
-        z += coef[i * 4 + j] * __bfloat162float(rows[i].v[l]);
-      y.v[l] = __float2bfloat16_rn(z);
-    }
-    reinterpret_cast<S*>(out)[(token * 4 + j) * (4096 / Width) + h] = y;
-  }
-}
-McclMooreComm* PostComm(void* comm) {
-  auto* owner = static_cast<Communicator*>(comm);
-  if (!owner || owner->device_type() != Device::Type::kMoore ||
-      owner->size() != 8 || owner->intra_comm_backend() != BackendType::kMccl ||
-      owner->inter_comm())
-    return nullptr;
-  auto* native =
-      static_cast<CclCommInstance<Api>*>(owner->intra_comm())->handle;
-  return native && native->small_ranks == 8 && native->direct_graph ? native
-                                                                    : nullptr;
-}
-}  // namespace
-
-// Optional backend extension. A consumer with an older communication
-// library continues to submit the standard pair of operators.
-extern "C" __attribute__((visibility("default"))) bool
-infinicclMooreSupportsPost(void* comm) {
-  return PostComm(comm) != nullptr;
-}
-extern "C" __attribute__((visibility("default"))) infinicclResult_t
-infinicclMooreReducePost(void* comm, void* input, const void* residual,
-                         const void* post, const void* comb, void* output,
-                         size_t tokens, void* user_stream) {
-  auto* state = PostComm(comm);
-  if (!state || !input || !output || !residual || !post || !comb ||
-      (tokens != 4 && tokens != 8 && tokens != 16) ||
-      ((reinterpret_cast<uintptr_t>(output) |
-        reinterpret_cast<uintptr_t>(residual)) &
-       7))
-    return infinicclInvalidArgument;
-  auto stream = static_cast<musaStream_t>(user_stream);
-  const auto* skip = static_cast<const Bf16*>(residual);
-  auto* dest = static_cast<Bf16*>(output);
-  const auto* add = static_cast<const float*>(post);
-  const auto* mix = static_cast<const float*>(comb);
-  const size_t count = tokens * 4096;
-  musaStreamCaptureStatus status{};
-  if (musaStreamIsCapturing(stream, &status) != musaSuccess)
-    return infinicclSystemError;
-  if (status == musaStreamCaptureStatusActive) {
-    std::lock_guard lock(state->mutex);
-    auto p = state->pointers;
-    if (state->buffers[0]->exchange.gather(state->rank, input, count, p)) {
-      static_assert(moore_detail::MaxBlocks >= 32);
-      if (tokens == 4)
-        ReducePost<2, true>
-            <<<32, 256, 0, stream>>>(p, skip, add, mix, dest, state->rank);
-      else
-        ReducePost<4, true><<<32, tokens == 8 ? 256 : 512, 0, stream>>>(
-            p, skip, add, mix, dest, state->rank);
-      return musaGetLastError() == musaSuccess ? infinicclSuccess
-                                               : infinicclSystemError;
-    }
-  }
-  // Recorded host replay or a failed direct pointer exchange.
-  if (Api::AllReduce(input, input, count, mcclBfloat16, mcclSum, state,
-                     stream) != mcclSuccess)
-    return infinicclSystemError;
-  moore_detail::Pointers p{};
-  p.input[0] = input;
-  ReducePost<2, false>
-      <<<tokens * 8, 256, 0, stream>>>(p, skip, add, mix, dest, state->rank);
-  return musaGetLastError() == musaSuccess ? infinicclSuccess
-                                           : infinicclSystemError;
 }
 
 Api::Result Api::Broadcast(const void* send, void* receive, size_t count,
