@@ -117,6 +117,13 @@ if(WITH_ILUVATAR)
     target_link_libraries(infiniccl PRIVATE CUDA::cudart)
 endif()
 
+# Mars
+if(WITH_MARS)
+    list(APPEND DEVICE_LIST "mars")
+    target_include_directories(infiniccl PRIVATE ${_INFINICCL_MARS_INC})
+    target_link_libraries(infiniccl PRIVATE ${_INFINICCL_MARS_RUNTIME_LIB})
+endif()
+
 # MetaX
 if(WITH_METAX)
     list(APPEND DEVICE_LIST "metax")
@@ -341,11 +348,14 @@ endif()
 # HCCL
 if(WITH_HCCL)
     list(APPEND BACKEND_LIST "hccl")
-    file(GLOB_RECURSE HCCL_SRCS "backends/ccl/hccl/*.cc" "backends/ccl/hccl/*.cpp")
+    if(WITH_ASCEND)
+        target_sources(infiniccl PRIVATE backends/ccl/hccl/ascend/average.cc)
+        target_include_directories(infiniccl PRIVATE ${HCCL_ACLNN_INC})
+        target_link_libraries(infiniccl PRIVATE ${HCCL_OPAPI_LIB})
+    endif()
     
-    target_sources(infiniccl PRIVATE ${HCCL_SRCS})
-    target_include_directories(infiniccl PRIVATE ${HCCL_INC} ${HCCL_ACLNN_INC})
-    target_link_libraries(infiniccl PRIVATE ${HCCL_LIB} ${HCCL_OPAPI_LIB})
+    target_include_directories(infiniccl PRIVATE ${HCCL_INC})
+    target_link_libraries(infiniccl PRIVATE ${HCCL_LIB})
 endif()
 
 # BKCL

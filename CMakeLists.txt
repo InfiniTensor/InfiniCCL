@@ -15,6 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # =========================================================
 option(WITH_NVIDIA      "Enable NVIDIA GPU support"     OFF)
 option(WITH_ILUVATAR    "Enable ILUVATAR GPU support"   OFF)
+option(WITH_MARS        "Enable Mars GPU support"       OFF)
 option(WITH_METAX       "Enable MetaX GPU support"      OFF)
 option(WITH_MOORE       "Enable Moore GPU support"      OFF)
 option(WITH_CAMBRICON   "Enable Cambricon MLU support"  OFF)
@@ -28,6 +29,7 @@ set(WITH_CPU ON CACHE INTERNAL "CPU backend is always enabled")
 # --- BACKEND OPTIONS (Communication Protocols) ---
 # =========================================================
 option(WITH_OMPI "Enable OpenMPI backend" OFF)
+option(INFINICCL_DEFAULT_TO_OMPI "Use OpenMPI when no communication backend is selected" ON)
 option(WITH_MPICH "Enable MPICH backend" OFF)
 option(WITH_NCCL "Enable NCCL backend"    OFF)
 option(WITH_MCCL "Enable MCCL backend"    OFF)
@@ -46,6 +48,7 @@ option(BUILD_EXAMPLES "Build internal examples" ON)
 include(cmake/devices/DeviceDetection.cmake)
 include(cmake/devices/Nvidia.cmake)
 include(cmake/devices/Iluvatar.cmake)
+include(cmake/devices/Mars.cmake)
 include(cmake/devices/MetaX.cmake)
 include(cmake/devices/Moore.cmake)
 include(cmake/devices/Cambricon.cmake)
@@ -77,6 +80,10 @@ if(AUTO_DETECT_DEVICES)
     # Iluvatar
     infiniccl_resolve_device_detection(
         WITH_ILUVATAR "Iluvatar" infiniccl_detect_iluvatar ILUVATAR_FOUND)
+
+    # Mars
+    infiniccl_resolve_device_detection(
+        WITH_MARS "Mars" infiniccl_detect_mars MARS_FOUND)
 
     # MetaX
     infiniccl_resolve_device_detection(
@@ -168,13 +175,17 @@ if(AUTO_DETECT_BACKENDS)
     endif()
 
     # Detect HCCL Dependencies
-    if(WITH_ASCEND)
-        infiniccl_probe_hccl(HCCL_FOUND)
+    if(WITH_ASCEND OR WITH_MARS)
+        if(WITH_MARS)
+            infiniccl_probe_mars_hccl(HCCL_FOUND)
+        else()
+            infiniccl_probe_hccl(HCCL_FOUND)
+        endif()
         if(HCCL_FOUND)
             set(WITH_HCCL ON)
             message(STATUS "Auto-detected HCCL backend.")
         else()
-            message(STATUS "HCCL library/headers not found in Ascend paths.")
+            message(STATUS "HCCL library/headers not found in configured paths.")
         endif()
     endif()
 
@@ -191,7 +202,7 @@ if(AUTO_DETECT_BACKENDS)
 endif()
 
 # Fallback: If no backends are enabled or auto-detected, fall back to OpenMPI as the default bootstrap profile.
-if(NOT WITH_OMPI AND NOT WITH_MPICH AND NOT WITH_NCCL AND NOT WITH_MCCL AND NOT WITH_CNCL AND NOT WITH_HCCL AND NOT WITH_BKCL)
+if(INFINICCL_DEFAULT_TO_OMPI AND NOT WITH_OMPI AND NOT WITH_MPICH AND NOT WITH_NCCL AND NOT WITH_MCCL AND NOT WITH_CNCL AND NOT WITH_HCCL AND NOT WITH_BKCL)
     set(WITH_OMPI ON)
     message(STATUS "No backend specified or detected. Defaulting to `WITH_OMPI=ON`")
 endif()
@@ -217,6 +228,13 @@ if(WITH_ILUVATAR)
     message(STATUS
         "Iluvatar: CUDA compiler ${ILUVATAR_CUDA_COMPILER}, "
         "arch ${ILUVATAR_ARCH}, toolkit ${ILUVATAR_CUDA_ROOT}")
+endif()
+
+if(WITH_MARS)
+    if(WITH_ASCEND AND WITH_HCCL)
+        message(FATAL_ERROR "Mars and Ascend require different `libhccl.so` implementations. Select one provider per build.")
+    endif()
+    infiniccl_configure_mars()
 endif()
 
 if(WITH_METAX)
@@ -263,7 +281,11 @@ if(WITH_CNCL)
 endif()
 
 if(WITH_HCCL)
-    infiniccl_configure_hccl(HCCL_INC HCCL_LIB)
+    if(WITH_MARS)
+        infiniccl_configure_mars_hccl(HCCL_INC HCCL_LIB)
+    else()
+        infiniccl_configure_hccl(HCCL_INC HCCL_LIB)
+    endif()
 endif()
 
 if(WITH_BKCL)
