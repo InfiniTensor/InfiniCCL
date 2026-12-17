@@ -12,7 +12,7 @@ template <>
 struct DeviceEnabled<Device::Type::kMoore> : std::true_type {};
 
 template <>
-MemorySpace GetMemorySpace<Device::Type::kMoore>(const void* ptr) {
+inline MemorySpace GetMemorySpace<Device::Type::kMoore>(const void* ptr) {
   if (!ptr) {
     return MemorySpace::kHost;
   }
