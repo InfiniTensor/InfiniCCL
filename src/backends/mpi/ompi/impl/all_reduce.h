@@ -3,15 +3,15 @@
 
 #include <algorithm>
 #include <limits>
-#include <type_traits>
 
+#include "backends/mpi/ompi/buffer_plan.h"
 #include "backends/mpi/ompi/checks.h"
 #include "backends/mpi/ompi/comm_instance.h"
+#include "backends/mpi/ompi/reduce_types.h"
+#include "backends/mpi/ompi/transport_logging.h"
 #include "backends/mpi/ompi/type_map.h"
 #include "base/all_reduce.h"
-#include "caster.h"
 #include "communicator.h"
-#include "dispatcher.h"
 #include "logging.h"
 
 namespace infini::ccl {
@@ -23,88 +23,66 @@ class AllReduceImpl<BackendType::kOmpi, device_type> {
                             size_t count, DataType data_type,
                             ReductionOpType op, Communicator *comm,
                             void *stream) {
-    constexpr Device::Type kDev =
-        ListGetBest<DevicePriority>(ActiveDevices<AllReduce>{});
-    using Rt = Runtime<kDev>;
+    constexpr Device::Type kDev = device_type;
 
-    auto *inst = static_cast<OmpiInstance *>(comm->inter_comm());
+    auto *inst =
+        comm ? static_cast<OmpiInstance *>(comm->inter_comm()) : nullptr;
 
     if (!inst || inst->handle == MPI_COMM_NULL) {
-      LOG("Invalid OpenMPI communicator instance for `AllReduce`.");
+      LOG("Invalid `OpenMPI` communicator instance for `AllReduce`.");
       return ReturnStatus::kInternalError;
     }
 
-    MPI_Datatype mpi_type = DataTypeToOmpiType(data_type);
-    MPI_Op mpi_op = RedOpToOmpiOp(op);
-    size_t type_size = kDataTypeToSize.at(data_type);
+    const size_t type_size = kDataTypeToSize.at(data_type);
     if (count > std::numeric_limits<size_t>::max() / type_size) {
-      LOG("`AllReduce` byte size overflow.");
+      LOG("Byte size overflow for `AllReduce`.");
       return ReturnStatus::kInvalidArgument;
     }
-    size_t total_bytes = count * type_size;
 
-    // Handle GPU Memory (Staging Pattern)
-    // Note: we simply use host-staging for now.
-    void *host_sendbuf = malloc(total_bytes);
-    void *host_recvbuf = malloc(total_bytes);
-    if (!host_sendbuf || !host_recvbuf) {
-      free(host_sendbuf);
-      free(host_recvbuf);
-      LOG("Failed to allocate host buffers for `AllReduce` staging.");
-      return ReturnStatus::kSystemError;
+    const size_t total_bytes = count * type_size;
+    const bool allow_direct = MpiDeviceAwareUsable(inst->device_support) &&
+                              HasNativeMpiType(data_type) &&
+                              HasNativeMpiReduction(data_type) &&
+                              op != ReductionOpType::kAvg;
+
+    MpiBufferPlan<kDev> plan;
+    ReturnStatus status =
+        plan.Prepare(send_buff, recv_buff, total_bytes, total_bytes,
+                     allow_direct, stream, MpiBufferPlan<kDev>::Mode::kPair);
+    if (status != ReturnStatus::kSuccess) {
+      return status;
     }
 
-    CHECK_STATUS(Rt, Rt::Memcpy(host_sendbuf, send_buff, total_bytes,
-                                Rt::MemcpyDeviceToHost));
+    if (total_bytes != 0) {
+      LogMpiTransportPathOnce(comm, "AllReduce", plan.path());
+    }
 
-    CHECK_STATUS(Rt, Rt::StreamSynchronize(static_cast<Rt::Stream>(stream)));
-
+    const MPI_Datatype mpi_type = DataTypeToOmpiType(data_type);
+    const MPI_Op mpi_op = RedOpToOmpiOp(op);
     constexpr size_t kMaxMpiCount =
         static_cast<size_t>(std::numeric_limits<int>::max());
     size_t offset = 0;
     while (offset < count) {
       const size_t chunk = std::min(count - offset, kMaxMpiCount);
-      INFINI_CHECK_MPI(MPI_Allreduce(
-          static_cast<const char *>(host_sendbuf) + offset * type_size,
-          static_cast<char *>(host_recvbuf) + offset * type_size,
-          static_cast<int>(chunk), mpi_type, mpi_op, inst->handle));
+      const auto *send_ptr =
+          static_cast<const char *>(plan.send_buff()) + offset * type_size;
+      auto *recv_ptr =
+          static_cast<char *>(plan.recv_buff()) + offset * type_size;
+      INFINI_CHECK_MPI(MPI_Allreduce(send_ptr, recv_ptr,
+                                     static_cast<int>(chunk), mpi_type, mpi_op,
+                                     inst->handle));
       offset += chunk;
     }
 
     if (op == ReductionOpType::kAvg) {
-      int size = comm->size();
-      float scale = 1.0f / static_cast<float>(size);
-
-      DispatchFunc<kDev, AllTypes>(data_type, [&](auto dtype) {
-        using T = typename decltype(dtype)::type;
-
-        T *typed_buf = static_cast<T *>(host_recvbuf);
-
-        // Simply do the averaging on the CPU before the H2D copy.
-        for (size_t i = 0; i < count; ++i) {
-          if constexpr (std::is_integral_v<T>) {
-            // Scale in floating point first; casting `scale` to an integer
-            // type would truncate it to `0` and zero out the result.
-            typed_buf[i] =
-                CastTo<kDev, T>(CastTo<kDev, double>(typed_buf[i]) * scale);
-          } else if constexpr (SupportsOpValue<T, decltype(scale),
-                                               MulAssignOp>) {
-            typed_buf[i] *= scale;
-          } else {
-            float f_val = ToFloat<kDev>(typed_buf[i]) * scale;
-            typed_buf[i] = CastTo<kDev, T>(f_val);
-          }
-        }
-      });
+      const float scale = 1.0f / static_cast<float>(comm->size());
+      status = ScaleHostBuffer<kDev>(plan.recv_buff(), count, data_type, scale);
+      if (status != ReturnStatus::kSuccess) {
+        return status;
+      }
     }
 
-    CHECK_STATUS(Rt, Rt::Memcpy(recv_buff, host_recvbuf, total_bytes,
-                                Rt::MemcpyHostToDevice));
-
-    free(host_sendbuf);
-    free(host_recvbuf);
-
-    return ReturnStatus::kSuccess;
+    return plan.Commit();
   }
 };
 

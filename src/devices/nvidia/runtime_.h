@@ -42,6 +42,8 @@ struct Runtime<Device::Type::kNvidia>
 
   static constexpr auto MemcpyDeviceToHost = cudaMemcpyDeviceToHost;
 
+  static constexpr auto MemcpyDeviceToDevice = cudaMemcpyDeviceToDevice;
+
   static constexpr auto Memset = cudaMemset;
 
   static constexpr auto GetDevice = cudaGetDevice;
