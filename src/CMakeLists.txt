@@ -280,7 +280,7 @@ if(WITH_HYGON)
     set_source_files_properties(${HYGON_SRCS} PROPERTIES LANGUAGE CXX)
 
     target_sources(infiniccl PRIVATE ${HYGON_SRCS})
-    if(WITH_NCCL)
+    if(WITH_NCCL AND HYGON_ARCH STREQUAL "gfx936")
         find_path(_peer_include infini/rt/hygon/peer_memory.h
             HINTS "$ENV{INFINI_RT_ROOT}/include" "$ENV{INFINI_ROOT}/include")
         if(_peer_include)
@@ -288,7 +288,7 @@ if(WITH_HYGON)
             set(_peer_src "${CMAKE_CURRENT_SOURCE_DIR}/backends/ccl/nccl/hygon/small_all_reduce.hip")
             set(_peer_obj "${CMAKE_CURRENT_BINARY_DIR}/small_all_reduce.o")
             add_custom_command(OUTPUT "${_peer_obj}"
-                COMMAND "${_hipcc}" -O3 -fPIC -std=c++17 --offload-arch=gfx936
+                COMMAND "${_hipcc}" -O3 -fPIC -std=c++17 --offload-arch=${HYGON_ARCH}
                     "-I${_peer_include}" "-I${NCCL_INC}" -c "${_peer_src}" -o "${_peer_obj}"
                 DEPENDS "${_peer_src}" "${_peer_include}/infini/rt/hygon/peer_memory.h"
                 VERBATIM)

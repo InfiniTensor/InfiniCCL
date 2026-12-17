@@ -9,8 +9,9 @@ namespace infini::ccl {
 namespace hygon {
 ncclResult_t Init(ncclComm_t*, int, ncclUniqueId, int);
 ncclResult_t Destroy(ncclComm_t);
-ncclResult_t AllReduce(const void*, void*, size_t, ncclDataType_t, ncclRedOp_t, ncclComm_t, hipStream_t);
-}
+ncclResult_t AllReduce(const void*, void*, size_t, ncclDataType_t, ncclRedOp_t,
+                       ncclComm_t, hipStream_t);
+}  // namespace hygon
 #endif
 
 template <>
@@ -26,7 +27,9 @@ template <>
 struct CclApi<BackendType::kNccl, Device::Type::kHygon>
     : NcclApi<Device::Type::kHygon> {
 #ifdef INFINICCL_TP8
-  static Result CommInitRank(Comm* comm, int nranks, UniqueId id, int rank) { return hygon::Init(comm, nranks, id, rank); }
+  static Result CommInitRank(Comm* comm, int nranks, UniqueId id, int rank) {
+    return hygon::Init(comm, nranks, id, rank);
+  }
   static Result CommDestroy(Comm comm) { return hygon::Destroy(comm); }
   static Result AllReduce(const void* send, void* receive, size_t count,
                           DataType dtype, RedOp op, Comm comm, Stream stream) {
