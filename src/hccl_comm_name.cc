@@ -5,7 +5,7 @@
 #ifdef INFINICCL_WITH_HCCL
 #include "backends/ccl/common/comm_instance.h"
 #include "backends/ccl/hccl/ascend/api.h"
-#include "backends/ccl/hccl/type_map.h"
+#include "backends/ccl/hccl/ascend/type_map.h"
 #include "communicator.h"
 
 namespace {
