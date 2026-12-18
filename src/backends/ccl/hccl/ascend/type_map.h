@@ -1,5 +1,5 @@
-#ifndef INFINI_CCL_BACKENDS_CCL_HCCL_TYPE_MAP_H_
-#define INFINI_CCL_BACKENDS_CCL_HCCL_TYPE_MAP_H_
+#ifndef INFINI_CCL_BACKENDS_CCL_HCCL_ASCEND_TYPE_MAP_H_
+#define INFINI_CCL_BACKENDS_CCL_HCCL_ASCEND_TYPE_MAP_H_
 
 #include <hccl/hccl.h>
 
@@ -92,4 +92,4 @@ struct CclTypeMap<BackendType::kHccl, Device::Type::kAscend> {
 
 }  // namespace infini::ccl
 
-#endif  // INFINI_CCL_BACKENDS_CCL_HCCL_TYPE_MAP_H_
+#endif  // INFINI_CCL_BACKENDS_CCL_HCCL_ASCEND_TYPE_MAP_H_
