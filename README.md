@@ -127,6 +127,22 @@ cmake .. -DWITH_NVIDIA=ON -DWITH_OMPI=ON
 <details>
 <summary><b>📋 Full list of CMake options (Click to expand)</b></summary>
 
+### Mars with HPCC HCCL
+
+Mars and Ascend provide different APIs under the same library name. Use a separate build directory and SDK library path for each. For a single-node, two-GPU test with HPCC 3.9.0, run the following from the repository root.
+
+```bash
+export HPCC_PATH=/opt/hpcc-3.9.0
+export LD_LIBRARY_PATH="$HPCC_PATH/lib:$HPCC_PATH/htgpu_llvm/lib:${LD_LIBRARY_PATH:-}"
+cmake -S . -B build/mars -DAUTO_DETECT_DEVICES=OFF -DWITH_MARS=ON -DWITH_HCCL=ON
+cmake --build build/mars -j 8
+HPCC_VISIBLE_DEVICES=0,1 build/mars/examples/ccl/all_reduce -g 2 -n 1024 -w 1 -p 2
+```
+
+CMake checks whether the HPCC SDK declares and links `hcclAllToAll`, `hcclScatter` and `hcclGather` individually. When a check fails, the corresponding collective uses grouped `Send` and `Recv` calls. Check the `CCL[hccl]` configuration messages for the selected paths.
+
+The Mars provider uses HPCC streams and supports FP16 and BF16 reductions. HPCC HCCL does not expose signed or unsigned 16-bit integer types.
+
 ### InfiniCCL‑Specific Options
 
 | Option | Description | Default |

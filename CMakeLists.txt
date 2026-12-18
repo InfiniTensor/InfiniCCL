@@ -29,6 +29,7 @@ set(WITH_CPU ON CACHE INTERNAL "CPU backend is always enabled")
 # --- BACKEND OPTIONS (Communication Protocols) ---
 # =========================================================
 option(WITH_OMPI "Enable OpenMPI backend" OFF)
+option(INFINICCL_DEFAULT_TO_OMPI "Use OpenMPI when no communication backend is selected" ON)
 option(WITH_MPICH "Enable MPICH backend" OFF)
 option(WITH_NCCL "Enable NCCL backend"    OFF)
 option(WITH_MCCL "Enable MCCL backend"    OFF)
@@ -197,7 +198,7 @@ if(AUTO_DETECT_BACKENDS)
 endif()
 
 # Fallback: If no backends are enabled or auto-detected, fall back to OpenMPI as the default bootstrap profile.
-if(NOT WITH_OMPI AND NOT WITH_MPICH AND NOT WITH_NCCL AND NOT WITH_MCCL AND NOT WITH_CNCL AND NOT WITH_HCCL AND NOT WITH_BKCL)
+if(INFINICCL_DEFAULT_TO_OMPI AND NOT WITH_OMPI AND NOT WITH_MPICH AND NOT WITH_NCCL AND NOT WITH_MCCL AND NOT WITH_CNCL AND NOT WITH_HCCL AND NOT WITH_BKCL)
     set(WITH_OMPI ON)
     message(STATUS "No backend specified or detected. Defaulting to `WITH_OMPI=ON`")
 endif()
@@ -366,3 +367,19 @@ install(FILES
 set(ICCL_PRIVATE_LIB ${CMAKE_INSTALL_LIBDIR}/infiniccl)
 install(FILES scripts/icclrun_logic.py DESTINATION ${ICCL_PRIVATE_LIB})
 install(DIRECTORY scripts/backends DESTINATION ${ICCL_PRIVATE_LIB})
+
+if(WITH_CNCL)
+    set(INFINICCL_CNCL_CSV_SOURCE_DIR "" CACHE PATH
+        "Optional directory containing the CNCL CSV tuner plugin.cc and plugin.h")
+    if(INFINICCL_CNCL_CSV_SOURCE_DIR)
+        foreach(file IN ITEMS plugin.cc plugin.h)
+            if(NOT EXISTS "${INFINICCL_CNCL_CSV_SOURCE_DIR}/${file}")
+                message(FATAL_ERROR "Missing CNCL CSV tuner source: ${file}")
+            endif()
+        endforeach()
+        add_library(cncl-tuner-csv MODULE "${INFINICCL_CNCL_CSV_SOURCE_DIR}/plugin.cc")
+        target_compile_features(cncl-tuner-csv PRIVATE cxx_std_17)
+        install(TARGETS cncl-tuner-csv LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+        install(FILES examples/cncl/tp8.conf DESTINATION ${CMAKE_INSTALL_DATADIR}/infiniccl/cncl)
+    endif()
+endif()

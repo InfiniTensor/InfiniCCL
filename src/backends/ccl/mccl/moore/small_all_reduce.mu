@@ -2,7 +2,10 @@
 #include <unistd.h>
 
 #include <array>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 
@@ -14,7 +17,65 @@ namespace {
 constexpr size_t kSmallBytes = 2 * 1024 * 1024;
 using Api = CclApi<BackendType::kMccl, Device::Type::kMoore>;
 
+// Graph replay requires stable tensor addresses and the same collective order
+// on all eight ranks. The existing same-process P2P check guards this path.
+struct CaptureInputs {
+  std::mutex lock;
+  std::condition_variable ready;
+  const void* slots[2][8]{};
+  unsigned generation = 0, arrived = 0;
+  bool disabled = false;
+  size_t count = 0;
+
+  bool gather(int rank, const void* ptr, size_t elements,
+              moore_detail::Pointers& p) {
+    std::unique_lock<std::mutex> hold(lock);
+    if (disabled) return false;
+    if (!arrived) count = elements;
+    if (count != elements || (reinterpret_cast<uintptr_t>(ptr) & 15)) {
+      disabled = true;
+      ready.notify_all();
+      return false;
+    }
+
+    // A rank cannot reach generation g+2 until every peer has left g.
+    // Alternate slots so the next call can publish while others still read.
+    const unsigned gen = generation;
+    auto& inputs = slots[gen & 1];
+    inputs[rank] = ptr;
+    if (++arrived == 8) {
+      ++generation;
+      arrived = 0;
+      ready.notify_all();
+    } else {
+      if (!ready.wait_for(hold, std::chrono::seconds(10),
+                          [&] { return generation != gen || disabled; })) {
+        disabled = true;
+        ready.notify_all();
+      }
+      // A later round may have disabled the fast path. Always finish a
+      // completed generation with the same kernel on every rank.
+      if (generation == gen) return false;
+    }
+    for (int i = 0; i < 8; ++i) p.input[i] = inputs[i];
+    return true;
+  }
+};
+
+__global__ void DirectReduce(moore_detail::Pointers p, __mt_bfloat16* out,
+                             int rank, int packs) {
+  int t = blockIdx.x * blockDim.x + threadIdx.x;
+  moore_detail::barrier<8, true>(p, rank);
+  moore_detail::Pack<__mt_bfloat16> val{};
+  if (t < packs) val = moore_detail::sum<8, __mt_bfloat16>(p, t);
+  // The matching CTA on every rank reads exactly the same pack range.
+  // All reads must finish before any rank may overwrite its local input.
+  moore_detail::barrier<8, false, true>(p, rank);
+  if (t < packs) moore_detail::store(out, t, val);
+}
+
 struct PeerBuffer {
+  CaptureInputs exchange;
   int device;
   void* input{nullptr};
   moore_detail::Signal* signal{nullptr};
@@ -52,6 +113,7 @@ struct McclMooreComm {
   mcclComm_t native{nullptr};
   int rank{0};
   int small_ranks{0};
+  bool direct_graph{false};
   void* setup_buffer{nullptr};
   musaStream_t stream{nullptr};
   musaEvent_t ready{nullptr}, completed{nullptr};
@@ -185,6 +247,8 @@ Api::Result Api::CommInitRank(Comm* comm, int nranks, UniqueId id, int rank) {
                              state->native, state->stream));
       MUSA_TRY(musaStreamSynchronize(state->stream));
       state->small_ranks = nranks;
+      const auto* opt = std::getenv("INFINICCL_MOORE_DIRECT_GRAPH");
+      state->direct_graph = opt && opt[0] == '1' && opt[1] == 0;
     }
     return mcclSuccess;
   };
@@ -221,6 +285,22 @@ Api::Result Api::AllReduce(const void* send, void* receive, size_t count,
       count > kSmallBytes / element || count * element % 16)
     return mcclAllReduce(send, receive, count, dtype, op, comm->native, stream);
   std::lock_guard lock(comm->mutex);
+  if (comm->small_ranks == 8 && dtype == mcclBfloat16 && count <= 65536 &&
+      comm->direct_graph) {
+    musaStreamCaptureStatus status{};
+    MUSA_TRY(musaStreamIsCapturing(stream, &status));
+    if (status == musaStreamCaptureStatusActive) {
+      auto p = comm->pointers;
+      if (comm->buffers[0]->exchange.gather(comm->rank, send, count, p)) {
+        int packs = count / 8;
+        int threads = packs <= 2048 ? 128 : 256;
+        DirectReduce<<<(packs + threads - 1) / threads, threads, 0, stream>>>(
+            p, static_cast<__mt_bfloat16*>(receive), comm->rank, packs);
+        MUSA_TRY(musaGetLastError());
+        return mcclSuccess;
+      }
+    }
+  }
   MUSA_TRY(musaEventRecord(comm->ready, stream));
   MUSA_TRY(musaStreamWaitEvent(comm->stream, comm->ready, 0));
   MUSA_TRY(musaMemcpyAsync(comm->buffers[comm->rank]->input, send,
@@ -228,11 +308,11 @@ Api::Result Api::AllReduce(const void* send, void* receive, size_t count,
                            comm->stream));
   const auto launch = [&](auto* output) {
     if (comm->small_ranks == 4)
-      moore_detail::launch<4>(comm->pointers, comm->rank, count,
-                              comm->stream, output);
+      moore_detail::launch<4>(comm->pointers, comm->rank, count, comm->stream,
+                              output);
     else
-      moore_detail::launch<8>(comm->pointers, comm->rank, count,
-                              comm->stream, output);
+      moore_detail::launch<8>(comm->pointers, comm->rank, count, comm->stream,
+                              output);
   };
   if (dtype == mcclFloat32)
     launch(static_cast<float*>(receive));
