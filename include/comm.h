@@ -52,6 +52,11 @@ typedef enum {
   infinicclNumOps
 } infinicclRedOp_t;
 
+// Group native CCL calls issued by the same host thread. Synchronize the
+// relevant streams after the matching `infinicclGroupEnd` to wait for results.
+infinicclResult_t infinicclGroupStart(void);
+infinicclResult_t infinicclGroupEnd(void);
+
 // Collective Communication Functions
 infinicclResult_t infinicclAllReduce(const void *sendbuff, void *recvbuff,
                                      size_t count, infinicclDataType_t datatype,
