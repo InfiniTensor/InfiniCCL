@@ -57,7 +57,7 @@ endfunction()
 
 function(infiniccl_configure_hccl include_output library_output)
     if(NOT WITH_ASCEND)
-        message(FATAL_ERROR "HCCL backend requires Ascend device support. Please enable `WITH_ASCEND`.")
+        message(FATAL_ERROR "HCCL requires either `WITH_ASCEND` or `WITH_MARS`.")
     endif()
 
     _infiniccl_find_hccl(_INFINICCL_HCCL TRUE
@@ -80,4 +80,38 @@ function(infiniccl_configure_hccl include_output library_output)
     set(HCCL_OPAPI_LIB "${_opapi_library}" PARENT_SCOPE)
     set(${include_output} "${_include}" PARENT_SCOPE)
     set(${library_output} "${_library}" PARENT_SCOPE)
+endfunction()
+
+# HPCC and Ascend both ship `libhccl.so` with incompatible APIs.
+function(infiniccl_probe_mars_hccl output)
+    find_path(_INFINICCL_MARS_HCCL_INC hccl.h PATHS "${HPCC_PATH}/include" NO_DEFAULT_PATH)
+    find_library(_INFINICCL_MARS_HCCL_LIB hccl PATHS "${HPCC_PATH}/lib" NO_DEFAULT_PATH)
+    if(_INFINICCL_MARS_HCCL_INC AND _INFINICCL_MARS_HCCL_LIB)
+        set(${output} TRUE PARENT_SCOPE)
+    else()
+        set(${output} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(infiniccl_configure_mars_hccl include_output library_output)
+    infiniccl_probe_mars_hccl(found)
+    if(NOT found)
+        message(FATAL_ERROR "Mars HCCL requires `hccl.h` and `libhccl.so` under `HPCC_PATH`.")
+    endif()
+
+    set(_api_operations
+        "AllToAll|hcclAllToAll(nullptr, nullptr, 0, hcclFloat32, nullptr, nullptr)"
+        "Scatter|hcclScatter(nullptr, nullptr, 0, hcclFloat32, 0, nullptr, nullptr)"
+        "Gather|hcclGather(nullptr, nullptr, 0, hcclFloat32, 0, nullptr, nullptr)"
+    )
+    infiniccl_configure_ccl_capabilities(
+        PROVIDER hccl
+        HEADER "hccl.h"
+        OPS ${_api_operations}
+        INCLUDES "${PROJECT_SOURCE_DIR}/src" "${_INFINICCL_MARS_HCCL_INC}" "${_INFINICCL_MARS_INC}"
+        LIBRARIES "${_INFINICCL_MARS_HCCL_LIB}" "${_INFINICCL_MARS_RUNTIME_LIB}"
+    )
+
+    set(${include_output} "${_INFINICCL_MARS_HCCL_INC}" PARENT_SCOPE)
+    set(${library_output} "${_INFINICCL_MARS_HCCL_LIB}" PARENT_SCOPE)
 endfunction()

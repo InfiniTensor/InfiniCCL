@@ -127,6 +127,22 @@ cmake .. -DWITH_NVIDIA=ON -DWITH_OMPI=ON
 <details>
 <summary><b>📋 Full list of CMake options (Click to expand)</b></summary>
 
+### Mars with HPCC HCCL
+
+Mars and Ascend provide different APIs under the same library name. Use a separate build directory and SDK library path for each. For a single-node, two-GPU test with HPCC 3.9.0, run the following from the repository root.
+
+```bash
+export HPCC_PATH=/opt/hpcc-3.9.0
+export LD_LIBRARY_PATH="$HPCC_PATH/lib:$HPCC_PATH/htgpu_llvm/lib:${LD_LIBRARY_PATH:-}"
+cmake -S . -B build/mars -DAUTO_DETECT_DEVICES=OFF -DWITH_MARS=ON -DWITH_HCCL=ON
+cmake --build build/mars -j 8
+HPCC_VISIBLE_DEVICES=0,1 build/mars/examples/ccl/all_reduce -g 2 -n 1024 -w 1 -p 2
+```
+
+CMake checks whether the HPCC SDK declares and links `hcclAllToAll`, `hcclScatter` and `hcclGather` individually. When a check fails, the corresponding collective uses grouped `Send` and `Recv` calls. Check the `CCL[hccl]` configuration messages for the selected paths.
+
+The Mars provider uses HPCC streams and supports FP16 and BF16 reductions. HPCC HCCL does not expose signed or unsigned 16-bit integer types.
+
 ### InfiniCCL‑Specific Options
 
 | Option | Description | Default |
@@ -134,6 +150,7 @@ cmake .. -DWITH_NVIDIA=ON -DWITH_OMPI=ON
 | **Device (Hardware) Options** |||
 | `WITH_NVIDIA`     | Enable NVIDIA GPU support | `OFF` |
 | `WITH_ILUVATAR`   | Enable Iluvatar GPU support | `OFF` |
+| `WITH_MARS`       | Enable Mars GPU support   | `OFF` |
 | `WITH_METAX`      | Enable MetaX GPU support  | `OFF` |
 | `WITH_MOORE`      | Enable Moore Threads GPU support  | `OFF` |
 | `WITH_CAMBRICON`  | Enable Cambricon MLU support  | `OFF` |
@@ -195,7 +212,7 @@ After having a successful build and a complete `cluster.yaml`, we are ready for 
 | `nodes[].ip` | Yes | Node | Node IP address or hostname. Use `localhost` or `127.0.0.1` for the local node. |
 | `nodes[].user` | No | Node | SSH user for this node. Overrides `common_user`. |
 | `nodes[].dir` | No | Node | Node-specific project source directory. Overrides `common_dir` for this node and is useful when the project path differs across hosts. |
-| `nodes[].type` | Yes | Node | Architecture/build label used in build, install, and wrapper paths. Common values include `cpu`, `nvidia`, `iluvatar`, `metax`, `moore`, `cambricon`, `hygon`, `t-head`, and `kunlun`. |
+| `nodes[].type` | Yes | Node | Architecture/build label used in build, install, and wrapper paths. Common values include `cpu`, `nvidia`, `iluvatar`, `mars`, `metax`, `moore`, `cambricon`, `hygon`, `t-head`, and `kunlun`. |
 | `nodes[].slots` | No | Node | Number of processes to launch on this node. This usually matches the number of devices assigned to the node. Defaults to `8`. |
 | `nodes[].cmake_flags` | No | Node | Node-specific CMake options used during `--build`, such as `-DUSE_CUDA=ON` or `-DUSE_MACA=ON`. Overrides global `cmake_flags` for this node. |
 | `nodes[].backend_env` | No | Node | Node-specific runtime environment variables, such as `CUDA_VISIBLE_DEVICES`, `UCX_TLS`, or `UCX_NET_DEVICES`. Overrides or prepends to global `backend_env` values for this node. |
@@ -364,6 +381,7 @@ export LD_LIBRARY_PATH=${INFINI_INSTALL}/lib:$LD_LIBRARY_PATH
 | **CPU**        | Partial | Runtime available, suppot OpenMPI backend, but no pure CPU collective operations yet. Planned for future releases. |
 | **NVIDIA**     | Full | Requires CUDA Toolkit. |
 | **Iluvatar**   | Full | Requires Iluvatar CoreX SDK. |
+| **Mars** | Partial | Requires HPCC. Set `HPCC_PATH` to the SDK root (default `/opt/hpcc`). |
 | **MetaX**      | Full | Requires MACA SDK and `MACA_PATH` (default `/opt/maca`) to be set. |
 | **Moore Threads** | Full | Requires MUSA SDK and at least one of `MACA_ROOT` (default `/usr/local/musa`), `MACA_PATH`, and `MUSA_HOME` to be set. |
 | **Ascend**     | Full | Requires CANN and matching host driver libraries. |
@@ -386,7 +404,7 @@ export LD_LIBRARY_PATH=${INFINI_INSTALL}/lib:$LD_LIBRARY_PATH
 | **NCCL** | Partial | `WITH_NCCL=ON` | Requires NVIDIA, Iluvatar, or T-Head NCCL, or HYGON RCCL. Currently available when `WITH_NVIDIA=ON`, `WITH_ILUVATAR=ON`, `WITH_HYGON=ON` or `WITH_THEAD=ON`.|
 | **MCCL** | Partial | `WITH_MCCL=ON` | Requires MetaX or Moore MCCL. Currently available when `WITH_METAX=ON` or `WITH_MOORE=ON`.|
 | **CNCL** | Partial | `WITH_CNCL=ON` | Requires Cambricon CNCL. Available only when `WITH_CAMBRICON=ON`.|
-| **HCCL** | Partial | `WITH_HCCL=ON` | Requires Ascend CANN, the ACLNN division header and `libopapi`. Available only when `WITH_ASCEND=ON`.|
+| **HCCL** | Partial | `WITH_HCCL=ON` | Select either Ascend (CANN, the ACLNN division header and `libopapi`) or Mars (HPCC `hccl.h` and `libhccl.so`).|
 | **BKCL** | Partial | `WITH_BKCL=ON` | Requires Kunlun XTDK XCCL and `libbkcl`. Available only when `WITH_KUNLUN=ON`.|
 
 </details>

@@ -117,6 +117,13 @@ if(WITH_ILUVATAR)
     target_link_libraries(infiniccl PRIVATE CUDA::cudart)
 endif()
 
+# Mars
+if(WITH_MARS)
+    list(APPEND DEVICE_LIST "mars")
+    target_include_directories(infiniccl PRIVATE ${_INFINICCL_MARS_INC})
+    target_link_libraries(infiniccl PRIVATE ${_INFINICCL_MARS_RUNTIME_LIB})
+endif()
+
 # MetaX
 if(WITH_METAX)
     list(APPEND DEVICE_LIST "metax")
@@ -273,6 +280,23 @@ if(WITH_HYGON)
     set_source_files_properties(${HYGON_SRCS} PROPERTIES LANGUAGE CXX)
 
     target_sources(infiniccl PRIVATE ${HYGON_SRCS})
+    if(WITH_NCCL AND HYGON_ARCH STREQUAL "gfx936")
+        find_path(_peer_include infini/rt/hygon/peer_memory.h
+            HINTS "$ENV{INFINI_RT_ROOT}/include" "$ENV{INFINI_ROOT}/include")
+        if(_peer_include)
+            find_program(_hipcc hipcc HINTS "${DTK_ROOT}/bin" REQUIRED)
+            set(_peer_src "${CMAKE_CURRENT_SOURCE_DIR}/backends/ccl/nccl/hygon/small_all_reduce.hip")
+            set(_peer_obj "${CMAKE_CURRENT_BINARY_DIR}/small_all_reduce.o")
+            add_custom_command(OUTPUT "${_peer_obj}"
+                COMMAND "${_hipcc}" -O3 -fPIC -std=c++17 --offload-arch=${HYGON_ARCH}
+                    "-I${_peer_include}" "-I${NCCL_INC}" -c "${_peer_src}" -o "${_peer_obj}"
+                DEPENDS "${_peer_src}" "${_peer_include}/infini/rt/hygon/peer_memory.h"
+                VERBATIM)
+            set_source_files_properties("${_peer_obj}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+            target_sources(infiniccl PRIVATE "${_peer_obj}")
+            target_compile_definitions(infiniccl PRIVATE INFINICCL_TP8=1)
+        endif()
+    endif()
     target_include_directories(infiniccl PRIVATE ${HYGON_HIP_INCLUDE_DIR})
     target_compile_definitions(infiniccl PRIVATE ${HYGON_HIP_DEFINITIONS})
     target_link_libraries(infiniccl PRIVATE ${HYGON_HIP_RUNTIME_LIB})
@@ -346,11 +370,14 @@ endif()
 # HCCL
 if(WITH_HCCL)
     list(APPEND BACKEND_LIST "hccl")
-    file(GLOB_RECURSE HCCL_SRCS "backends/ccl/hccl/*.cc" "backends/ccl/hccl/*.cpp")
+    if(WITH_ASCEND)
+        target_sources(infiniccl PRIVATE backends/ccl/hccl/ascend/average.cc)
+        target_include_directories(infiniccl PRIVATE ${HCCL_ACLNN_INC})
+        target_link_libraries(infiniccl PRIVATE ${HCCL_OPAPI_LIB})
+    endif()
     
-    target_sources(infiniccl PRIVATE ${HCCL_SRCS})
-    target_include_directories(infiniccl PRIVATE ${HCCL_INC} ${HCCL_ACLNN_INC})
-    target_link_libraries(infiniccl PRIVATE ${HCCL_LIB} ${HCCL_OPAPI_LIB})
+    target_include_directories(infiniccl PRIVATE ${HCCL_INC})
+    target_link_libraries(infiniccl PRIVATE ${HCCL_LIB})
 endif()
 
 # BKCL
