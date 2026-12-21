@@ -46,6 +46,10 @@ struct IsSupportedCombination<BackendType::kHccl, Device::Type::kAscend>
     : std::true_type {};
 
 template <>
+struct IsSupportedCombination<BackendType::kHccl, Device::Type::kMars>
+    : std::true_type {};
+
+template <>
 struct IsSupportedCombination<BackendType::kBkcl, Device::Type::kKunlun>
     : std::true_type {};
 

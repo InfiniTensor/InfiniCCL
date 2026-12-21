@@ -62,6 +62,7 @@ Please check all the platforms and/or backends this PR affects (i.e., code is to
 - [ ] T-Head PPU
 - [ ] Ascend NPU
 - [ ] Kunlun XPU
+- [ ] Mars GPU
 
 ### Backend
 
@@ -118,6 +119,7 @@ See `CONTRIBUTING.md` § Pull Requests for the official testing requirements and
 - [ ] T-Head PPU
 - [ ] Ascend NPU
 - [ ] Kunlun XPU
+- [ ] Mars GPU
 
 ### Test Involved Backend
 
