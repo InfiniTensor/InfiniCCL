@@ -285,7 +285,7 @@ Api::Result Api::AllReduce(const void* send, void* receive, size_t count,
       count > kSmallBytes / element || count * element % 16)
     return mcclAllReduce(send, receive, count, dtype, op, comm->native, stream);
   std::lock_guard lock(comm->mutex);
-  if (comm->small_ranks == 8 && dtype == mcclBfloat16 && count <= 65536 &&
+  if (comm->small_ranks == 8 && dtype == mcclBfloat16 && count <= 131072 &&
       comm->direct_graph) {
     musaStreamCaptureStatus status{};
     MUSA_TRY(musaStreamIsCapturing(stream, &status));
@@ -293,7 +293,10 @@ Api::Result Api::AllReduce(const void* send, void* receive, size_t count,
       auto p = comm->pointers;
       if (comm->buffers[0]->exchange.gather(comm->rank, send, count, p)) {
         int packs = count / 8;
-        int threads = packs <= 2048 ? 128 : 256;
+        // Each CTA owns a distinct signal slot. Keep the launch at or below
+        // 32 blocks even for 256 KiB BF16 activations.
+        static_assert(moore_detail::MaxBlocks >= 32);
+        const int threads = packs <= 2048 ? 128 : (packs <= 8192 ? 256 : 512);
         DirectReduce<<<(packs + threads - 1) / threads, threads, 0, stream>>>(
             p, static_cast<__mt_bfloat16*>(receive), comm->rank, packs);
         MUSA_TRY(musaGetLastError());
