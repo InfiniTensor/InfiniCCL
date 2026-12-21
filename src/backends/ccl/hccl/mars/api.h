@@ -7,6 +7,7 @@
 
 #include "backends/ccl/common/api.h"
 #include "backends/ccl/hccl/capabilities.h"
+#include "backends/ccl/hccl/mars/all_reduce.h"
 #include "devices/mars/runtime_.h"
 #include "logging.h"
 #include "return_status_impl.h"
@@ -77,8 +78,8 @@ struct CclApi<BackendType::kHccl, Device::Type::kMars> {
   static Result AllReduce(const void* send_buff, void* recv_buff, size_t count,
                           DataType data_type, RedOp op, Comm comm,
                           Stream stream) {
-    return hcclAllReduce(send_buff, recv_buff, count, data_type, op, comm,
-                         stream);
+    return hccl::mars::AllReduce(send_buff, recv_buff, count, data_type, op,
+                                 comm, stream);
   }
 
   template <typename DType>
