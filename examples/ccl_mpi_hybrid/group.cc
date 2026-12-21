@@ -1,5 +1,5 @@
 /**
- * InfiniCCL Example: Grouped Send/Recv (MPI + CCL Hybrid)
+ * InfiniCCL Example: Grouped `Send`/`Recv` (OpenMPI + CCL Hybrid)
  *
  * MPI distributes the CCL unique ID. Each rank sends to its next neighbor
  * and receives from its previous neighbor in one native CCL group.
@@ -12,9 +12,15 @@
 #include <iostream>
 #include <vector>
 
-#include "backend_manifest.h"
+// Public API
 #include "infiniccl.h"
+
+// Example-Specific Utilities
 #include "utils.h"
+
+// Internal Headers (Accessible via example-specific include paths, technically
+// not public APIs)
+#include "backend_manifest.h"
 
 namespace ccl = infini::ccl;
 
@@ -29,7 +35,8 @@ int main(int argc, char **argv) {
   CHECK_INFINI(infinicclGetRank(&rank));
   CHECK_INFINI(infinicclGetSize(&size));
   if (size < 2) {
-    std::cerr << "Grouped Send/Recv requires at least 2 ranks." << std::endl;
+    std::cerr << "Grouped `Send`/`Recv` requires at least 2 ranks."
+              << std::endl;
     CHECK_INFINI(infinicclFinalize());
     return EXIT_FAILURE;
   }
@@ -78,6 +85,7 @@ int main(int argc, char **argv) {
                                            next, comm, nullptr);
     const auto recv_status = infinicclRecv(d_recv, kNumElements, infinicclInt32,
                                            prev, comm, nullptr);
+    // Always close a successfully opened group, even after an enqueue error.
     const auto end_status = infinicclGroupEnd();
     CHECK_INFINI(send_status);
     CHECK_INFINI(recv_status);

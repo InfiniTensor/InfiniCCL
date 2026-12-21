@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
     char *end = nullptr;
     const long value = std::strtol(optarg, &end, 10);
     if (*end != '\0' || value < 2 || value > std::numeric_limits<int>::max()) {
-      std::cerr << "Grouped AllReduce requires at least 2 GPUs." << std::endl;
+      std::cerr << "Grouped `AllReduce` requires at least 2 GPUs." << std::endl;
       return EXIT_FAILURE;
     }
     num_gpus = static_cast<int>(value);
@@ -103,6 +103,7 @@ int main(int argc, char **argv) {
         break;
       }
     }
+    // Always close a successfully opened group, even after an enqueue error.
     const auto end_status = infinicclGroupEnd();
     CHECK_INFINI(status);
     CHECK_INFINI(end_status);
@@ -142,7 +143,7 @@ int main(int argc, char **argv) {
   }
 
   if (!correct) {
-    std::cerr << "Grouped AllReduce validation failed." << std::endl;
+    std::cerr << "Grouped `AllReduce` validation failed." << std::endl;
     return EXIT_FAILURE;
   }
   Metrics metrics{elapsed, kBytes, num_gpus};
