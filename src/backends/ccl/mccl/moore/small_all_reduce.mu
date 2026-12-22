@@ -74,8 +74,32 @@ __global__ void DirectReduce(moore_detail::Pointers p, __mt_bfloat16* out,
   if (t < packs) moore_detail::store(out, t, val);
 }
 
+// Each CTA owns the same pack range on every rank. Preserve the local
+// input in-place while other ranks read it. The release barrier must occur
+// even for CTAs that have no work left in the last iteration.
+__global__ void DirectGather(moore_detail::Pointers p, __mt_bfloat16* out,
+                             int rank, int packs) {
+  using Pack = moore_detail::Pack<__mt_bfloat16>;
+  const int step = blockDim.x * gridDim.x;
+  moore_detail::barrier<8, true>(p, rank);
+  for (int t = blockIdx.x * blockDim.x + threadIdx.x; t < packs; t += step) {
+    Pack data[8];
+#pragma unroll
+    for (int src = 0; src < 8; src++)
+      data[src] = static_cast<const Pack*>(p.input[src])[t];
+#pragma unroll
+    for (int src = 0; src < 8; src++) {
+      auto* shard = out + src * packs * 8;
+      if (src != rank || p.input[src] != shard)
+        moore_detail::store(shard, t, data[src]);
+    }
+  }
+  moore_detail::barrier<8, false>(p, rank);
+}
+
 struct PeerBuffer {
   CaptureInputs exchange;
+  CaptureInputs gather_exchange;
   int device;
   void* input{nullptr};
   moore_detail::Signal* signal{nullptr};
@@ -114,6 +138,7 @@ struct McclMooreComm {
   int rank{0};
   int small_ranks{0};
   bool direct_graph{false};
+  bool direct_gather{false};
   void* setup_buffer{nullptr};
   musaStream_t stream{nullptr};
   musaEvent_t ready{nullptr}, completed{nullptr};
@@ -249,6 +274,9 @@ Api::Result Api::CommInitRank(Comm* comm, int nranks, UniqueId id, int rank) {
       state->small_ranks = nranks;
       const auto* opt = std::getenv("INFINICCL_MOORE_DIRECT_GRAPH");
       state->direct_graph = opt && opt[0] == '1' && opt[1] == 0;
+      const auto* gather = std::getenv("INFINICCL_MOORE_GRAPH_ALLGATHER");
+      state->direct_gather =
+          state->direct_graph && gather && gather[0] == '1' && gather[1] == 0;
     }
     return mcclSuccess;
   };
@@ -342,6 +370,27 @@ Api::Result Api::Reduce(const void* send, void* receive, size_t count,
 
 Api::Result Api::AllGather(const void* send, void* receive, size_t count,
                            DataType dtype, Comm comm, Stream stream) {
+  // Same-process P2P, graph-owned addresses, and identical collective
+  // order are required, as for DirectReduce. Keep eager calls on MCCL.
+  if (comm->direct_gather && comm->small_ranks == 8 && dtype == mcclBfloat16 &&
+      count && count % 8 == 0 && count <= kSmallBytes / sizeof(__mt_bfloat16)) {
+    std::lock_guard lock(comm->mutex);
+    musaStreamCaptureStatus status{};
+    MUSA_TRY(musaStreamIsCapturing(stream, &status));
+    if (status == musaStreamCaptureStatusActive) {
+      auto p = comm->pointers;
+      if (comm->buffers[0]->gather_exchange.gather(comm->rank, send, count,
+                                                   p)) {
+        const int packs = count / 8;
+        const int blocks =
+            std::min(moore_detail::MaxBlocks, (packs + 255) / 256);
+        DirectGather<<<blocks, 256, 0, stream>>>(
+            p, static_cast<__mt_bfloat16*>(receive), comm->rank, packs);
+        MUSA_TRY(musaGetLastError());
+        return mcclSuccess;
+      }
+    }
+  }
   return McclApi::AllGather(send, receive, count, dtype, comm->native, stream);
 }
 
