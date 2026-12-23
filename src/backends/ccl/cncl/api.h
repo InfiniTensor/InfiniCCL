@@ -82,12 +82,17 @@ struct CnclApi {
       if (status != cnrtSuccess) Report("cleanup", status);
     }
 
-    void SetDevice(int new_device_id) {
+    cnrtRet_t SetDevice(int new_device_id) {
       if (queue != nullptr) {
-        INFINI_CHECK_CNRT(Release(new_device_id));
+        const auto status = Release(new_device_id);
+        if (status != cnrtSuccess) return status;
       }
-      INFINI_CHECK_CNRT(cnrtQueueCreate(&queue));
+      Stream created = nullptr;
+      const auto status = cnrtQueueCreate(&created);
+      if (status != cnrtSuccess) return status;
+      queue = created;
       device_id = new_device_id;
+      return cnrtSuccess;
     }
   };
 
@@ -95,15 +100,21 @@ struct CnclApi {
     thread_local DefaultQueue default_queue;
 
     int device_id = 0;
-    INFINI_CHECK_CNRT(cnrtGetDevice(&device_id));
-    if (default_queue.device_id != device_id) {
-      default_queue.SetDevice(device_id);
-    }
+    if (cnrtGetDevice(&device_id) != cnrtSuccess) return nullptr;
+    if (default_queue.device_id != device_id &&
+        default_queue.SetDevice(device_id) != cnrtSuccess)
+      return nullptr;
     return default_queue.queue;
   }
 
   template <typename Operation, typename... Args>
-  static Result Submit(Stream stream, Operation operation, Args... args) {
+  static Result Submit(Comm comm, Stream stream, Operation operation, Args... args) {
+    if (!comm) return CNCL_RET_ERR_NULL_POINTER;
+    {
+      // Do not hold the ordering lock across a blocking point-to-point call.
+      std::lock_guard<std::mutex> lock(comm->mutex);
+      if (comm->failed || comm->close_attempted) return CNCL_RET_ERR_MLU_RUNTIME;
+    }
     // Up to CNCL 1.30.8, a `nullptr` queue argument is unsupported.
     // Synchronize the fallback queue to preserve the synchronous behavior of
     // the `nullptr` path; explicit queues stay async. Future CNCL versions may
@@ -111,11 +122,16 @@ struct CnclApi {
     const bool is_default_queue = stream == nullptr;
     if (is_default_queue) {
       stream = GetDefaultQueue();
+      if (!stream) return CNCL_RET_ERR_MLU_RUNTIME;
     }
 
-    Result result = operation(args..., stream);
-    if (is_default_queue) {
-      INFINI_CHECK_CNRT(cnrtQueueSync(stream));
+    Result result = operation(args..., comm->handle, stream);
+    if (is_default_queue && cnrtQueueSync(stream) != cnrtSuccess &&
+        result == CNCL_RET_SUCCESS)
+      result = CNCL_RET_ERR_MLU_RUNTIME;
+    if (result != CNCL_RET_SUCCESS) {
+      std::lock_guard<std::mutex> lock(comm->mutex);
+      comm->failed = true;
     }
     return result;
   }
@@ -123,8 +139,10 @@ struct CnclApi {
   template <typename Operation, typename... Args>
   static Result SubmitCollective(Comm comm, Stream stream, Operation operation,
                                  Args... args) {
+    if (!comm) return CNCL_RET_ERR_NULL_POINTER;
     const bool synchronous = stream == nullptr;
     if (synchronous) stream = GetDefaultQueue();
+    if (!stream) return CNCL_RET_ERR_MLU_RUNTIME;
     std::lock_guard<std::mutex> lock(comm->mutex);
     if (comm->failed || comm->close_attempted) return CNCL_RET_ERR_MLU_RUNTIME;
 
@@ -162,9 +180,13 @@ struct CnclApi {
     }
     const auto submitted = operation(args..., comm->handle, stream);
     if (submitted != CNCL_RET_SUCCESS || cnrtPlaceNotifier(next, stream) != cnrtSuccess) {
+      // Work may already reference caller buffers even if notification failed.
+      // The internal queue is invisible to callers, so drain it before return.
+      comm->failed = true;
+      if (synchronous && cnrtQueueSync(stream) != cnrtSuccess)
+        LOG("CNCL default queue drain failed after collective failure.");
       comm->pending.pop_back();
       (void)cnrtNotifierDestroy(next);
-      comm->failed = true;
       return submitted == CNCL_RET_SUCCESS ? CNCL_RET_ERR_MLU_RUNTIME : submitted;
     }
     comm->stream = stream;
@@ -200,6 +222,14 @@ struct CnclApi {
       const auto result =
           cnclInitComms(native.data(), num_comm, dev_list, rank_list, nrank, clique_id);
       if (result != CNCL_RET_SUCCESS) return result;
+      // Validate the whole group before publishing any wrapper.
+      for (auto handle : native) {
+        if (handle != nullptr) continue;
+        for (auto initialized : native) {
+          if (initialized) (void)cnclFreeComm(initialized);
+        }
+        return CNCL_RET_ERR_INTERNAL;
+      }
       for (int i = 0; i < num_comm; ++i) {
         owners[i]->handle = native[i];
         comms[i] = owners[i].release();
@@ -214,7 +244,7 @@ struct CnclApi {
     using Rt = Runtime<device>;
 
     int device_id = 0;
-    INFINI_CHECK_CNRT(Rt::GetDevice(&device_id));
+    if (Rt::GetDevice(&device_id) != cnrtSuccess) return CNCL_RET_ERR_MLU_RUNTIME;
     return InitComms(comm, 1, &device_id, &rank, nranks, &id);
   }
 
@@ -278,13 +308,13 @@ struct CnclApi {
 
   static Result Send(const void* send_buff, size_t count, DataType data_type,
                      int peer, Comm comm, Stream stream) {
-    return Submit(stream, cnclSend, const_cast<void*>(send_buff), count,
-                  data_type, peer, comm->handle);
+    return Submit(comm, stream, cnclSend, const_cast<void*>(send_buff), count,
+                  data_type, peer);
   }
 
   static Result Recv(void* recv_buff, size_t count, DataType data_type,
                      int peer, Comm comm, Stream stream) {
-    return Submit(stream, cnclRecv, recv_buff, count, data_type, peer, comm->handle);
+    return Submit(comm, stream, cnclRecv, recv_buff, count, data_type, peer);
   }
 };
 
