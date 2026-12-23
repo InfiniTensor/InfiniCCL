@@ -1,0 +1,19 @@
+@INFINICCL_BASE_COMM_HEADER@
+#ifndef INFINI_CCL_CNCL_COMM_H_
+#define INFINI_CCL_CNCL_COMM_H_
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// One rank per OS process (process_size must be 1), with a fresh null
+// output handle. Use infinicclCommInitRank for legacy threaded initialization.
+infinicclResult_t infinicclCommInitRankWithProcessSize(
+    infinicclComm_t *comm, int nranks, infinicclUniqueId id, int rank,
+    int process_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // INFINI_CCL_CNCL_COMM_H_

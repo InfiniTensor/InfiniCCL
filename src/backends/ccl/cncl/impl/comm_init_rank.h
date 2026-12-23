@@ -173,6 +173,35 @@ class CommInitRankImpl<BackendType::kCncl, device> {
   }
 
  public:
+  // No process-local rendezvous for an explicitly single-rank process.
+  // Acquire both owners before CNCL can allocate the native communicator.
+  static ReturnStatus ApplySingleRank(Communicator* comm, int nranks,
+                                      infinicclUniqueId id, int rank) {
+    CliqueId clique_id{};
+    std::memcpy(&clique_id, id.internal, sizeof(clique_id));
+    const int device_id = comm->device_id();
+    auto instance = std::make_unique<CommInstance>();
+    // CNCL does not document ownership of an output written on failure.
+    // Transfer only a successfully initialized, non-null native handle.
+    typename Api::Comm native{};
+    const auto status = Api::Check(Api::InitComms(
+        &native, 1, &device_id, &rank, nranks, &clique_id));
+    if (status != ReturnStatus::kSuccess) {
+      if (native) {
+        LOG("CNCL wrote an unowned handle during failed initialization.");
+      }
+      return status;
+    }
+    if (!native) {
+      LOG("CNCL reported successful initialization without a handle.");
+      return ReturnStatus::kInternalError;
+    }
+    instance->handle = native;
+    comm->set_world_info(rank, nranks);
+    comm->set_intra_comm(std::move(instance));
+    return ReturnStatus::kSuccess;
+  }
+
   static ReturnStatus Apply(Communicator* comm, int nranks,
                             infinicclUniqueId id, int rank) {
     if (!comm || comm->intra_comm() || nranks <= 0 || rank < 0 ||

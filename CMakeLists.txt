@@ -232,6 +232,15 @@ endif()
 if(WITH_CNCL)
     infiniccl_configure_cncl(CNCL_INC CNCL_LIB)
     include_directories(${CNCL_INC})
+
+    # Only a CNCL build advertises process-local rank initialization.
+    # Consumers probe installed declarations before compiling their bindings.
+    set(CNCL_PUBLIC_DIR "${CMAKE_CURRENT_BINARY_DIR}/cncl_include")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${CMAKE_CURRENT_SOURCE_DIR}/include/comm.h")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/comm.h" INFINICCL_BASE_COMM_HEADER)
+    configure_file(src/backends/ccl/cncl/comm.h.in "${CNCL_PUBLIC_DIR}/comm.h" @ONLY)
+    include_directories(BEFORE "${CNCL_PUBLIC_DIR}")
 endif()
 
 if(WITH_HCCL)
@@ -245,6 +254,10 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
 add_subdirectory(src)
+if(WITH_CNCL)
+    # The umbrella includes "comm.h" relative to its own directory.
+    configure_file(include/infiniccl.h "${CNCL_PUBLIC_DIR}/infiniccl.h" COPYONLY)
+endif()
 if(BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
@@ -284,7 +297,13 @@ install(TARGETS infiniccl
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/infiniccl)
+if(WITH_CNCL)
+    install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/infiniccl
+            PATTERN "comm.h" EXCLUDE)
+    install(FILES "${CNCL_PUBLIC_DIR}/comm.h" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/infiniccl)
+else()
+    install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/infiniccl)
+endif()
 
 install(PROGRAMS scripts/icclrun.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME icclrun)
 

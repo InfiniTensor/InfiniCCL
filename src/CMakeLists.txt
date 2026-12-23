@@ -183,8 +183,25 @@ if(WITH_CAMBRICON)
             OUTPUT_STRIP_TRAILING_WHITESPACE
         )
 
+        # One compiler target, independent of runtime device qualification.
+        set(INFINICCL_CAMBRICON_BANG_ARCH "mtp_592" CACHE STRING
+            "Single target for the Cambricon BANG device compiler")
+        if(NOT "${INFINICCL_CAMBRICON_BANG_ARCH}" MATCHES "^[A-Za-z0-9][A-Za-z0-9_]*$")
+            message(FATAL_ERROR "Set INFINICCL_CAMBRICON_BANG_ARCH to one BANG target")
+        endif()
+        set(mlu_arch_flag "--bang-mlu-arch=${INFINICCL_CAMBRICON_BANG_ARCH}")
+        set(mlu_probe "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/check_cambricon_target.mlu")
+        file(WRITE "${mlu_probe}" "// Validate the selected CNCC target without an MLU.\n")
+        execute_process(
+            COMMAND "${CNCC_COMPILER}" "${mlu_arch_flag}" -fsyntax-only "${mlu_probe}"
+            RESULT_VARIABLE mlu_probe_status ERROR_VARIABLE mlu_probe_error
+        )
+        if(NOT "${mlu_probe_status}" STREQUAL "0")
+            message(FATAL_ERROR "CNCC rejected INFINICCL_CAMBRICON_BANG_ARCH=${INFINICCL_CAMBRICON_BANG_ARCH}: ${mlu_probe_error}")
+        endif()
+
         set(MLU_COMPILE_OPTS
-            -c --bang-mlu-arch=mtp_592 -O3 -fPIC -Wall -Werror -std=c++17 -pthread
+            "${mlu_arch_flag}" -O3 -fPIC -Wall -Werror -std=c++17 -pthread
             -I${PROJECT_SOURCE_DIR}
             -I${PROJECT_SOURCE_DIR}/include
             -I${CMAKE_CURRENT_SOURCE_DIR}
@@ -194,17 +211,25 @@ if(WITH_CAMBRICON)
 
         # Custom automation function to route `.mlu` sources through `cncc`.
         function(compile_mlu_file src_file)
-            get_filename_component(name ${src_file} NAME_WE)
-            get_filename_component(path ${src_file} DIRECTORY)
-            set(out_file "${CMAKE_CURRENT_BINARY_DIR}/${path}/${name}.o")
-            file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${path}")
-
-            add_custom_command(OUTPUT ${out_file}
-                COMMAND ${CNCC_COMPILER} ${MLU_COMPILE_OPTS} -c ${src_file} -o ${out_file}
-                DEPENDS ${src_file}
+            file(RELATIVE_PATH source_rel "${CMAKE_CURRENT_SOURCE_DIR}" "${src_file}")
+            get_filename_component(source_dir "${source_rel}" DIRECTORY)
+            get_filename_component(name "${source_rel}" NAME_WE)
+            # Separate CNCC intermediates per source. A preserved, relative
+            # output name keeps random temporary filenames out of .cn_fatbin.
+            set(work "${CMAKE_CURRENT_BINARY_DIR}/cncc/${INFINICCL_CAMBRICON_BANG_ARCH}/${source_dir}/${name}")
+            set(out_file "${work}/${name}.o")
+            file(MAKE_DIRECTORY "${work}")
+            add_custom_command(OUTPUT "${out_file}"
+                COMMAND "${CNCC_COMPILER}" ${MLU_COMPILE_OPTS}
+                    -c -save-temps=obj "-ffile-prefix-map=${PROJECT_SOURCE_DIR}=InfiniCCL"
+                    "-ffile-prefix-map=${PROJECT_BINARY_DIR}=InfiniCCL/build"
+                    "${src_file}" -o "${name}.o"
+                WORKING_DIRECTORY "${work}"
+                DEPENDS "${src_file}"
                 COMMENT "Building MLU kernel: ${src_file}"
+                VERBATIM
             )
-            set_property(DIRECTORY APPEND PROPERTY CAMBRICON_OBJECTS ${out_file})
+            set_property(DIRECTORY APPEND PROPERTY CAMBRICON_OBJECTS "${out_file}")
         endfunction()
 
         foreach(src ${CAMBRICON_SOURCES})
@@ -320,6 +345,7 @@ endif()
 # CNCL
 if(WITH_CNCL)
     list(APPEND BACKEND_LIST "cncl")
+    list(APPEND BRIDGE_DEP_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/backends/ccl/cncl/comm.h.in")
     file(GLOB_RECURSE CNCL_SRCS "backends/ccl/cncl/*.cc" "backends/ccl/cncl/*.cpp")
 
     target_sources(infiniccl PRIVATE ${CNCL_SRCS})

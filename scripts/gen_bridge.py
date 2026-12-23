@@ -105,6 +105,9 @@ def generate(project_root, output_dir, devices, backends):
         else []
     )
     sigs = parse_signatures(header_path)
+    if "cncl" in backends:
+        # Read just the extra prototypes from the same template CMake installs.
+        sigs += parse_signatures(os.path.join(src_dir, "backends/ccl/cncl/comm.h.in"))
 
     # 1. Generate `backend_manifest.h`.
     implemented_ops = set()
@@ -196,8 +199,14 @@ def generate(project_root, output_dir, devices, backends):
             r"^infiniccl_", "", re.sub(r"(?<!^)(?=[A-Z])", "_", s["name"])
         ).lower()
 
+        key = s["key"]
+        single_rank = key == "CommInitRankWithProcessSize"
+        if single_rank:
+            op_filename = "comm_init_rank"
+            key = "CommInitRank"
+
         # Check if this operation is supported by the compiled backend configuration
-        if op_filename in implemented_ops or s["key"].lower() in implemented_ops:
+        if op_filename in implemented_ops or key.lower() in implemented_ops:
             params_list = s["params"].split(",")
             args_with_casts = []
             for p in params_list:
@@ -217,7 +226,15 @@ def generate(project_root, output_dir, devices, backends):
                     args_with_casts.append(arg_name)
 
             casted_args_str = ", ".join(args_with_casts)
-            body = f"    return static_cast<{s['ret']}>(Operation<{s['key']}>::Call({casted_args_str}));"
+            body = f"    return static_cast<{s['ret']}>(Operation<{key}>::Call({casted_args_str}));"
+            if single_rank:
+                body = (
+                    "    try {\n"
+                    f"    {body}\n"
+                    "    } catch (...) {\n"
+                    "        return infinicclInternalError;\n"
+                    "    }"
+                )
         else:
             body = f"    return static_cast<{s['ret']}>(ReturnStatus::kNotSupported);"
 

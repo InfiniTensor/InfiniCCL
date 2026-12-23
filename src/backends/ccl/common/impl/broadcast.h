@@ -1,10 +1,13 @@
 #ifndef INFINI_CCL_BACKENDS_CCL_COMMON_IMPL_BROADCAST_H_
 #define INFINI_CCL_BACKENDS_CCL_COMMON_IMPL_BROADCAST_H_
 
+#include <limits>
+
 #include "backends/ccl/common/api.h"
 #include "backends/ccl/common/comm_instance.h"
 #include "base/broadcast.h"
 #include "communicator.h"
+#include "data_type_impl.h"
 
 namespace infini::ccl {
 
@@ -18,7 +21,8 @@ class CclBroadcastImpl {
     using TypeMap = CclTypeMap<backend, device>;
     using CommInstance = CclCommInstance<Api>;
 
-    if (!comm) {
+    if (!comm || comm->intra_comm_backend() != backend ||
+        comm->device_type() != device) {
       return ReturnStatus::kInternalError;
     }
 
@@ -32,6 +36,9 @@ class CclBroadcastImpl {
       return ReturnStatus::kNotSupported;
     }
 
+    if (count > std::numeric_limits<size_t>::max() / kDataTypeToSize.at(data_type)) {
+      return ReturnStatus::kInvalidArgument;
+    }
     return Api::Check(Api::Broadcast(
         send_buff, recv_buff, count, ccl_type, root, intra->handle,
         reinterpret_cast<typename Api::Stream>(stream)));

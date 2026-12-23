@@ -1,10 +1,13 @@
 #ifndef INFINI_CCL_BACKENDS_CCL_COMMON_IMPL_REDUCE_SCATTER_H_
 #define INFINI_CCL_BACKENDS_CCL_COMMON_IMPL_REDUCE_SCATTER_H_
 
+#include <limits>
+
 #include "backends/ccl/common/api.h"
 #include "backends/ccl/common/comm_instance.h"
 #include "base/reduce_scatter.h"
 #include "communicator.h"
+#include "data_type_impl.h"
 
 namespace infini::ccl {
 
@@ -37,6 +40,12 @@ class CclReduceScatterImpl {
       return ReturnStatus::kNotSupported;
     }
 
+    // recv_count is per rank. Validate the entire input without multiplying.
+    const int ranks = comm->size();
+    if (ranks <= 0 || recv_count > std::numeric_limits<size_t>::max() /
+                                      kDataTypeToSize.at(data_type) / ranks) {
+      return ReturnStatus::kInvalidArgument;
+    }
     return Api::Check(Api::ReduceScatter(
         send_buff, recv_buff, recv_count, ccl_type, ccl_op, intra->handle,
         reinterpret_cast<typename Api::Stream>(stream)));

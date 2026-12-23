@@ -5,6 +5,7 @@
 #include <hccl/hccl_comm.h>
 
 #include <cstddef>
+#include <cstdint>
 
 #include "backends/ccl/common/api.h"
 #include "backends/ccl/hccl/ascend/average.h"
@@ -149,6 +150,55 @@ struct HcclApi {
                                                 recv_buff, count, data_type,
                                                 native_op, comm, resolved);
                          });
+  }
+
+  // HCCL broadcasts a single buffer. Only the root may need to populate it.
+  static ReturnStatus Broadcast(const void* send_buff, void* recv_buff,
+                                size_t count, DataType data_type, int root,
+                                Comm comm, Stream stream, size_t copy_bytes) {
+    Stream resolved = stream ? stream : GetDefaultStream();
+    bool copy_pending = false;
+    if (copy_bytes != 0) {
+      // ACL restricts asynchronous D2D copies to 64-byte aligned addresses.
+      // A sliced root buffer must still participate in the collective.
+      constexpr size_t kAsyncAlignment = 64;
+      const auto src = reinterpret_cast<std::uintptr_t>(send_buff);
+      const auto dst = reinterpret_cast<std::uintptr_t>(recv_buff);
+      aclError copied;
+      if (src % kAsyncAlignment == 0 && dst % kAsyncAlignment == 0) {
+        copied = aclrtMemcpyAsync(recv_buff, copy_bytes, send_buff, copy_bytes,
+                                  ACL_MEMCPY_DEVICE_TO_DEVICE, resolved);
+        copy_pending = true;
+      } else {
+        auto status = Runtime<device>::Check(aclrtSynchronizeStream(resolved));
+        if (status != ReturnStatus::kSuccess) {
+          return status;
+        }
+        copied = Runtime<device>::Memcpy(recv_buff, send_buff, copy_bytes,
+                                         ACL_MEMCPY_DEVICE_TO_DEVICE);
+      }
+      auto status = Runtime<device>::Check(copied);
+      if (status != ReturnStatus::kSuccess) {
+        return status;
+      }
+    }
+    Result result = HcclBroadcast(recv_buff, count, data_type, root, comm,
+                                  resolved);
+    // A failed broadcast may still leave a submitted root copy. Drain it
+    // before returning an error. Normal explicit streams remain asynchronous.
+    if ((!stream && result == HCCL_SUCCESS) ||
+        (copy_pending && result != HCCL_SUCCESS)) {
+      auto status = Runtime<device>::Check(aclrtSynchronizeStream(resolved));
+      if (status != ReturnStatus::kSuccess) {
+        return status;
+      }
+    }
+    // The destination may already have changed. Do not report a recoverable
+    // capability miss after copy submission.
+    if (copy_bytes != 0 && result == HCCL_E_NOT_SUPPORT) {
+      return ReturnStatus::kSystemError;
+    }
+    return Check(result);
   }
 
   static Result AllGather(const void* send_buff, void* recv_buff,
