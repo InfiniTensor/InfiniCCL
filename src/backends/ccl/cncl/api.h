@@ -5,6 +5,10 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <vector>
 
 #include "backends/ccl/common/api.h"
 #include "devices/cambricon/checks.h"
@@ -19,12 +23,22 @@ struct CnclApi {
   static constexpr BackendType kBackendType = BackendType::kCncl;
   static constexpr Device::Type kDeviceType = device;
 
-  using Comm = cnclComm_t;
   using UniqueId = cnclCliqueId;
   using Result = cnclResult_t;
   using DataType = cnclDataType_t;
   using RedOp = cnclReduceOp_t;
   using Stream = typename Runtime<device>::Stream;
+
+  struct CollectiveOrder {
+    cnclComm_t handle{};
+    std::mutex mutex;
+    Stream stream = nullptr;
+    std::deque<cnrtNotifier_t> pending;
+    bool failed = false;
+    bool close_attempted = false;
+    Result close_status = CNCL_RET_SUCCESS;
+  };
+  using Comm = CollectiveOrder*;
 
  private:
   // CNCL does not support a `nullptr` queue argument, so we need to manage a
@@ -106,6 +120,61 @@ struct CnclApi {
     return result;
   }
 
+  template <typename Operation, typename... Args>
+  static Result SubmitCollective(Comm comm, Stream stream, Operation operation,
+                                 Args... args) {
+    const bool synchronous = stream == nullptr;
+    if (synchronous) stream = GetDefaultQueue();
+    std::lock_guard<std::mutex> lock(comm->mutex);
+    if (comm->failed || comm->close_attempted) return CNCL_RET_ERR_MLU_RUNTIME;
+
+    // The successor's signal only completes after its cross-queue wait.
+    // Query that successor before retiring the notifier the wait consumes.
+    while (comm->pending.size() > 1) {
+      const auto state = cnrtQueryNotifier(comm->pending[1]);
+      if (state == cnrtErrorBusy || state == cnrtErrorNotReady) break;
+      if (state != cnrtSuccess) {
+        comm->failed = true;
+        return CNCL_RET_ERR_MLU_RUNTIME;
+      }
+      if (cnrtNotifierDestroy(comm->pending.front()) != cnrtSuccess) {
+        comm->failed = true;
+        return CNCL_RET_ERR_MLU_RUNTIME;
+      }
+      comm->pending.pop_front();
+    }
+    const auto tail = comm->pending.empty() ? nullptr : comm->pending.back();
+    cnrtNotifier_t next = nullptr;
+    if (cnrtNotifierCreateWithFlags(&next, CNRT_NOTIFIER_DISABLE_TIMING) != cnrtSuccess)
+      return CNCL_RET_ERR_MLU_RUNTIME;
+    try {
+      comm->pending.push_back(next);
+    } catch (const std::bad_alloc&) {
+      (void)cnrtNotifierDestroy(next);
+      return CNCL_RET_ERR_SYS_MALLOC;
+    }
+    if (tail != nullptr && comm->stream != stream &&
+        cnrtQueueWaitNotifier(tail, stream, 0) != cnrtSuccess) {
+      comm->pending.pop_back();
+      (void)cnrtNotifierDestroy(next);
+      comm->failed = true;
+      return CNCL_RET_ERR_MLU_RUNTIME;
+    }
+    const auto submitted = operation(args..., comm->handle, stream);
+    if (submitted != CNCL_RET_SUCCESS || cnrtPlaceNotifier(next, stream) != cnrtSuccess) {
+      comm->pending.pop_back();
+      (void)cnrtNotifierDestroy(next);
+      comm->failed = true;
+      return submitted == CNCL_RET_SUCCESS ? CNCL_RET_ERR_MLU_RUNTIME : submitted;
+    }
+    comm->stream = stream;
+    if (synchronous && cnrtQueueSync(stream) != cnrtSuccess) {
+      comm->failed = true;
+      return CNCL_RET_ERR_MLU_RUNTIME;
+    }
+    return submitted;
+  }
+
  public:
   static ReturnStatus Check(Result result) {
     if (result != CNCL_RET_SUCCESS) {
@@ -120,8 +189,25 @@ struct CnclApi {
   static Result InitComms(Comm* comms, int num_comm, const int* dev_list,
                           const int* rank_list, int nrank,
                           UniqueId* clique_id) {
-    return cnclInitComms(comms, num_comm, dev_list, rank_list, nrank,
-                         clique_id);
+    if (num_comm <= 0 || comms == nullptr) return CNCL_RET_ERR_INTERNAL;
+    try {
+      std::vector<std::unique_ptr<CollectiveOrder>> owners;
+      std::vector<cnclComm_t> native(num_comm);
+      owners.reserve(num_comm);
+      for (int i = 0; i < num_comm; ++i) {
+        owners.emplace_back(std::make_unique<CollectiveOrder>());
+      }
+      const auto result =
+          cnclInitComms(native.data(), num_comm, dev_list, rank_list, nrank, clique_id);
+      if (result != CNCL_RET_SUCCESS) return result;
+      for (int i = 0; i < num_comm; ++i) {
+        owners[i]->handle = native[i];
+        comms[i] = owners[i].release();
+      }
+      return result;
+    } catch (const std::bad_alloc&) {
+      return CNCL_RET_ERR_SYS_MALLOC;
+    }
   }
 
   static Result CommInitRank(Comm* comm, int nranks, UniqueId id, int rank) {
@@ -132,20 +218,45 @@ struct CnclApi {
     return InitComms(comm, 1, &device_id, &rank, nranks, &id);
   }
 
-  static Result CommDestroy(Comm comm) { return cnclFreeComm(comm); }
+  static Result CommDestroy(Comm comm) {
+    if (comm == nullptr) return CNCL_RET_ERR_NULL_POINTER;
+    {
+      std::lock_guard<std::mutex> lock(comm->mutex);
+      if (comm->close_attempted) return comm->close_status;
+      comm->close_attempted = true;
+      // A failed submission does not prove that outstanding communication or
+      // waits stopped using their resources. Preserve ownership on failure.
+      if (comm->failed || (!comm->pending.empty() &&
+                           cnrtWaitNotifier(comm->pending.back()) != cnrtSuccess)) {
+        comm->close_status = CNCL_RET_ERR_MLU_RUNTIME;
+        return comm->close_status;
+      }
+      while (!comm->pending.empty()) {
+        if (cnrtNotifierDestroy(comm->pending.front()) != cnrtSuccess) {
+          comm->close_status = CNCL_RET_ERR_MLU_RUNTIME;
+          return comm->close_status;
+        }
+        comm->pending.pop_front();
+      }
+      comm->close_status = cnclFreeComm(comm->handle);
+      if (comm->close_status != CNCL_RET_SUCCESS) return comm->close_status;
+    }
+    delete comm;
+    return CNCL_RET_SUCCESS;
+  }
 
   static Result AllReduce(const void* send_buff, void* recv_buff, size_t count,
                           DataType data_type, RedOp op, Comm comm,
                           Stream stream) {
-    return cnclAllReduce(send_buff, recv_buff, count, data_type, op, comm,
-                         stream);
+    return SubmitCollective(comm, stream, cnclAllReduce, send_buff, recv_buff,
+                            count, data_type, op);
   }
 
   static Result AllGather(const void* send_buff, void* recv_buff,
                           size_t send_count, DataType data_type, Comm comm,
                           Stream stream) {
-    return cnclAllGather(send_buff, recv_buff, send_count, data_type, comm,
-                         stream);
+    return SubmitCollective(comm, stream, cnclAllGather, send_buff, recv_buff,
+                            send_count, data_type);
   }
 
   static Result Broadcast(const void* send_buff, void* recv_buff, size_t count,
@@ -154,26 +265,26 @@ struct CnclApi {
     // Broadcast::Execute permits a null source only on non-root ranks.
     // Use CNCL's in-place form there rather than passing a null buffer.
     const void* source = send_buff ? send_buff : recv_buff;
-    return Submit(stream, cnclBroadcast, source, recv_buff, count, data_type,
-                  root, comm);
+    return SubmitCollective(comm, stream, cnclBroadcast, source, recv_buff,
+                            count, data_type, root);
   }
 
   static Result ReduceScatter(const void* send_buff, void* recv_buff,
                               size_t recv_count, DataType data_type, RedOp op,
                               Comm comm, Stream stream) {
-    return Submit(stream, cnclReduceScatter, send_buff, recv_buff, recv_count,
-                  data_type, op, comm);
+    return SubmitCollective(comm, stream, cnclReduceScatter, send_buff,
+                            recv_buff, recv_count, data_type, op);
   }
 
   static Result Send(const void* send_buff, size_t count, DataType data_type,
                      int peer, Comm comm, Stream stream) {
     return Submit(stream, cnclSend, const_cast<void*>(send_buff), count,
-                  data_type, peer, comm);
+                  data_type, peer, comm->handle);
   }
 
   static Result Recv(void* recv_buff, size_t count, DataType data_type,
                      int peer, Comm comm, Stream stream) {
-    return Submit(stream, cnclRecv, recv_buff, count, data_type, peer, comm);
+    return Submit(stream, cnclRecv, recv_buff, count, data_type, peer, comm->handle);
   }
 };
 

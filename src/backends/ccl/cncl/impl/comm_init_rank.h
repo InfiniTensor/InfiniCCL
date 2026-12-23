@@ -6,6 +6,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <vector>
 
 #include "backends/ccl/cncl/checks.h"
@@ -145,7 +146,7 @@ class CommInitRankImpl<BackendType::kCncl, device> {
     }
 
     if (status == ReturnStatus::kSuccess) {
-      INFINI_CHECK_CNCL(Api::InitComms(
+      status = Api::Check(Api::InitComms(
           comms.data(), static_cast<int>(comms.size()), devices.data(),
           ranks.data(), coordinator.active_nranks,
           &requests.front()->clique_id));
@@ -180,7 +181,12 @@ class CommInitRankImpl<BackendType::kCncl, device> {
     CliqueId clique_id{};
     std::memcpy(&clique_id, id.internal, sizeof(clique_id));
     const int device_id = comm->device_id();
-    auto instance = std::make_unique<CommInstance>();
+    std::unique_ptr<CommInstance> instance;
+    try {
+      instance = std::make_unique<CommInstance>();
+    } catch (const std::bad_alloc&) {
+      return ReturnStatus::kSystemError;
+    }
     // CNCL does not document ownership of an output written on failure.
     // Transfer only a successfully initialized, non-null native handle.
     typename Api::Comm native{};
