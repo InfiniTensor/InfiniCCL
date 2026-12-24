@@ -1,6 +1,9 @@
 #ifndef INFINI_CCL_BACKENDS_CCL_HCCL_TYPE_MAP_H_
 #define INFINI_CCL_BACKENDS_CCL_HCCL_TYPE_MAP_H_
 
+#ifdef INFINICCL_MARS
+#include "backends/ccl/hccl/mars/type_map.h"
+#else
 #include <hccl/hccl.h>
 
 #include <cstddef>
@@ -91,5 +94,6 @@ struct CclTypeMap<BackendType::kHccl, Device::Type::kAscend> {
 };
 
 }  // namespace infini::ccl
+#endif  // INFINICCL_MARS
 
 #endif  // INFINI_CCL_BACKENDS_CCL_HCCL_TYPE_MAP_H_

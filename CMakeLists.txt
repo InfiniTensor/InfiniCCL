@@ -15,6 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # =========================================================
 option(WITH_NVIDIA      "Enable NVIDIA GPU support"     OFF)
 option(WITH_ILUVATAR    "Enable ILUVATAR GPU support"   OFF)
+option(WITH_MARS        "Enable Mars GPU support"       OFF)
 option(WITH_METAX       "Enable MetaX GPU support"      OFF)
 option(WITH_MOORE       "Enable Moore GPU support"      OFF)
 option(WITH_CAMBRICON   "Enable Cambricon MLU support"  OFF)
@@ -45,6 +46,7 @@ option(BUILD_EXAMPLES "Build internal examples" ON)
 include(cmake/devices/DeviceDetection.cmake)
 include(cmake/devices/Nvidia.cmake)
 include(cmake/devices/Iluvatar.cmake)
+include(cmake/devices/Mars.cmake)
 include(cmake/devices/MetaX.cmake)
 include(cmake/devices/Moore.cmake)
 include(cmake/devices/Cambricon.cmake)
@@ -74,6 +76,10 @@ if(AUTO_DETECT_DEVICES)
     # Iluvatar
     infiniccl_resolve_device_detection(
         WITH_ILUVATAR "Iluvatar" infiniccl_detect_iluvatar ILUVATAR_FOUND)
+
+    # Mars
+    infiniccl_resolve_device_detection(
+        WITH_MARS "Mars" infiniccl_detect_mars MARS_FOUND)
 
     # MetaX
     infiniccl_resolve_device_detection(
@@ -161,7 +167,7 @@ if(AUTO_DETECT_BACKENDS)
     endif()
 
     # Detect HCCL Dependencies
-    if(WITH_ASCEND)
+    if(WITH_ASCEND OR WITH_MARS)
         infiniccl_probe_hccl(HCCL_FOUND)
         if(HCCL_FOUND)
             set(WITH_HCCL ON)
@@ -199,6 +205,10 @@ if(WITH_ILUVATAR)
     message(STATUS
         "Iluvatar: CUDA compiler ${ILUVATAR_CUDA_COMPILER}, "
         "arch ${ILUVATAR_ARCH}, toolkit ${ILUVATAR_CUDA_ROOT}")
+endif()
+
+if(WITH_MARS)
+    infiniccl_configure_mars()
 endif()
 
 if(WITH_METAX)

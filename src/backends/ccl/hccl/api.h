@@ -18,6 +18,8 @@
 #include "return_status_impl.h"
 #include "runtime.h"
 
+#ifndef INFINICCL_MARS
+
 namespace infini::ccl {
 
 template <Device::Type device>
@@ -312,6 +314,7 @@ struct HcclApi {
   }
 };
 
+#endif  // INFINICCL_MARS
 }  // namespace infini::ccl
 
 #endif  // INFINI_CCL_BACKENDS_CCL_HCCL_API_H_

@@ -12,6 +12,8 @@
   ::infini::ccl::detail::CheckHcclImpl((result), #result, __FILE__, __LINE__, \
                                        __func__)
 
+#ifndef INFINICCL_MARS
+
 namespace infini::ccl {
 
 namespace detail {
@@ -31,6 +33,7 @@ inline ReturnStatus CheckHcclImpl(HcclResult result, const char* operation,
 
 }  // namespace detail
 
+#endif  // INFINICCL_MARS
 }  // namespace infini::ccl
 
 #endif  // INFINI_CCL_BACKENDS_CCL_HCCL_CHECKS_H_

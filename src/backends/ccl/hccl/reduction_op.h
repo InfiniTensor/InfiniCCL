@@ -3,6 +3,8 @@
 
 #include <hccl/hccl.h>
 
+#ifndef INFINICCL_MARS
+
 namespace infini::ccl {
 
 struct HcclReductionOp {
@@ -11,6 +13,7 @@ struct HcclReductionOp {
   bool average;
 };
 
+#endif  // INFINICCL_MARS
 }  // namespace infini::ccl
 
 #endif  // INFINI_CCL_BACKENDS_CCL_HCCL_REDUCTION_OP_H_
