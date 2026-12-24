@@ -131,7 +131,7 @@ struct HcclApi {
     if (Runtime<device>::GetDevice(&device_id) != ACL_SUCCESS) {
       INFINI_CHECK_ACL(Runtime<device>::SetDevice(0));
     }
-    return HcclGetRootInfo(id);
+    return HcclGetRootInfoScalable(id);
   }
 
   static Result CommInitRank(Comm* comm, int nranks, UniqueId id, int rank) {
