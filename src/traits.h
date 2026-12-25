@@ -1,6 +1,7 @@
 #ifndef INFINI_CCL_TRAITS_H_
 #define INFINI_CCL_TRAITS_H_
 
+#include <cstddef>
 #include <tuple>
 #include <type_traits>
 
@@ -92,7 +93,7 @@ struct ListSize;
 
 template <auto... Args>
 struct ListSize<List<Args...>> {
-  static constexpr size_t value = sizeof...(Args);
+  static constexpr std::size_t value = sizeof...(Args);
 };
 
 // Concatenates two List types into a single `List`.
