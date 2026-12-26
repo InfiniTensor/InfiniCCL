@@ -24,9 +24,8 @@ class CommDestroy : public Operation<CommDestroy> {
     auto status =
         CommDestroyImpl<backend_type, device_type>::Apply(comm_handle);
 
-    if (status == ReturnStatus::kSuccess) {
-      delete static_cast<Communicator *>(comm_handle);
-    }
+    // Backend teardown consumes the handle even when reporting an error.
+    delete static_cast<Communicator *>(comm_handle);
 
     return status;
   }

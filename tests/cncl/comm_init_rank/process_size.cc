@@ -4,6 +4,7 @@
 // timeout 10 ./process_size
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -44,6 +45,36 @@ void Verify(void* handle, int size, int rank, int dev) {
   auto* intra = static_cast<Instance*>(comm->intra_comm());
   REQUIRE(intra && intra->handle == &handles[rank]);
   REQUIRE(CommDestroy::Call(handle) == kOk);
+}
+
+void CheckDestroy(cnclResult_t error, ReturnStatus expected) {
+  // The second slot witnesses destruction of the owning communicator.
+  struct Observer : BackendCommInstance {
+    explicit Observer(int* count) : count(count) {}
+
+    ~Observer() override { ++*count; }
+
+    int* count;
+  };
+
+  int wrappers = 0;
+  auto* comm = new Communicator(Device::Type::kCambricon, 0);
+  auto instance = std::make_unique<Instance>();
+  instance->handle = &handles[0];
+  comm->set_intra_comm(std::move(instance));
+  comm->set_inter_comm(std::make_unique<Observer>(&wrappers));
+
+  cncl_free_calls = 0;
+  cncl_free_result = error;
+  REQUIRE(CommDestroy::Call(comm) == expected);
+  REQUIRE(cncl_free_calls == 1 && wrappers == 1);
+  // A standalone instance still owns its handle until destruction.
+  {
+    Instance fallback;
+    fallback.handle = &handles[0];
+  }
+  REQUIRE(cncl_free_calls == 2);
+  cncl_free_result = CNCL_RET_SUCCESS;
 }
 
 void Pair(int size, int high_rank, int low_rank, int low_device,
@@ -137,5 +168,10 @@ int main() {
   REQUIRE(existing.rank() == 2 && existing.size() == 5);
   result = CNCL_RET_SUCCESS;
   Pair(4, 3, 1, 0, kOk);
+  REQUIRE(CommDestroy::Call(nullptr) == kInvalid);
+  CheckDestroy(CNCL_RET_SUCCESS, kOk);
+  CheckDestroy(kQueueError, ReturnStatus::kSystemError);
+  CheckDestroy(CNCL_RET_ERR_UNSUPPORTED, ReturnStatus::kNotSupported);
+  CheckDestroy(CNCL_RET_SUCCESS, kOk);
   std::puts("CommInitRank process size PASS");
 }

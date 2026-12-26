@@ -1,8 +1,11 @@
 #ifndef INFINI_CCL_BACKENDS_CCL_COMMON_COMM_INSTANCE_H_
 #define INFINI_CCL_BACKENDS_CCL_COMMON_COMM_INSTANCE_H_
 
+#include <utility>
+
 #include "backends/ccl/common/api.h"
 #include "communicator.h"
+#include "return_status_impl.h"
 
 namespace infini::ccl {
 
@@ -13,14 +16,16 @@ struct CclCommInstance : public BackendCommInstance {
   Comm handle{};
 
   CclCommInstance() { type = Api::kBackendType; }
-  ~CclCommInstance() override { Destroy(); }
 
-  void Destroy() {
-    if (handle != Comm{}) {
-      (void)Api::Check(Api::CommDestroy(handle));
-      handle = Comm{};
+  ~CclCommInstance() override { (void)Destroy(); }
+
+  ReturnStatus Destroy() {
+    if (handle == Comm{}) {
+      return ReturnStatus::kSuccess;
     }
-    return;
+
+    // A failed destroy may already have consumed the backend handle.
+    return Api::Check(Api::CommDestroy(std::exchange(handle, Comm{})));
   }
 };
 

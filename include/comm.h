@@ -49,6 +49,8 @@ infinicclResult_t infinicclCommInitRank(infinicclComm_t *comm, int nranks,
 infinicclResult_t infinicclCommInitRankWithProcessSize(
     infinicclComm_t *comm, int nranks, infinicclUniqueId id, int rank,
     int process_size);
+// A valid communicator is consumed even if backend destruction reports an
+// error. Do not use or destroy the handle again.
 infinicclResult_t infinicclCommDestroy(infinicclComm_t comm);
 
 // --- Reduction Operations ---

@@ -19,7 +19,12 @@ enum cnclResult_t { CNCL_RET_SUCCESS, CNCL_RET_ERR_UNSUPPORTED, kQueueError };
 cnclResult_t cnclReduceScatter(const void*, void*, std::size_t, cnclDataType_t,
                                cnclReduceOp_t, cnclComm_t, cnrtQueue_t);
 inline const char* cnclGetErrorStr(cnclResult_t) { return "injected queue error"; }
-inline cnclResult_t cnclFreeComm(cnclComm_t) { return CNCL_RET_SUCCESS; }
+inline thread_local int cncl_free_calls = 0;
+inline thread_local cnclResult_t cncl_free_result = CNCL_RET_SUCCESS;
+inline cnclResult_t cnclFreeComm(cnclComm_t) {
+  ++cncl_free_calls;
+  return cncl_free_result;
+}
 
 // Unused functions referenced in the vendor adapter.
 cnclResult_t cnclGetCliqueId(cnclCliqueId*);
