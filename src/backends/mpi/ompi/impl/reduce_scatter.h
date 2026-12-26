@@ -6,6 +6,7 @@
 
 #include "backends/mpi/ompi/checks.h"
 #include "backends/mpi/ompi/comm_instance.h"
+#include "backends/mpi/ompi/staging_buffer.h"
 #include "backends/mpi/ompi/type_map.h"
 #include "base/reduce_scatter.h"
 #include "communicator.h"
@@ -49,13 +50,14 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
     size_t send_bytes = send_count * type_size;
     size_t recv_bytes = recv_count * type_size;
 
-    // Handle GPU Memory (Staging Pattern)
-    // Note: we simply use host-staging for now.
-    void *host_sendbuf = malloc(send_bytes);
-    void *host_recvbuf = malloc(recv_bytes);
+    // Bound both factors before using their product to select inline storage.
+    const bool allow_inline = recv_count <= OmpiStagingBuffer::kInlineBytes &&
+                              world_size <= OmpiStagingBuffer::kInlineBytes;
+    OmpiStagingBuffer send(send_bytes, allow_inline);
+    OmpiStagingBuffer recv(recv_bytes, allow_inline);
+    void *host_sendbuf = send.data();
+    void *host_recvbuf = recv.data();
     if (!host_sendbuf || !host_recvbuf) {
-      free(host_sendbuf);
-      free(host_recvbuf);
       LOG("Failed to allocate host buffers for `ReduceScatter` staging.");
       return ReturnStatus::kSystemError;
     }
@@ -66,8 +68,6 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
 
     if (recv_count > static_cast<size_t>(std::numeric_limits<int>::max())) {
       LOG("recv_count exceeds MPI int range for `ReduceScatter`.");
-      free(host_sendbuf);
-      free(host_recvbuf);
       return ReturnStatus::kInvalidArgument;
     }
     int mpi_recv_count = static_cast<int>(recv_count);
@@ -104,9 +104,6 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
 
     CHECK_STATUS(Rt, Rt::Memcpy(recv_buff, host_recvbuf, recv_bytes,
                                 Rt::MemcpyHostToDevice));
-
-    free(host_sendbuf);
-    free(host_recvbuf);
 
     return ReturnStatus::kSuccess;
   }

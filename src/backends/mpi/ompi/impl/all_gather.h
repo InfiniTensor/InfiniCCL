@@ -6,6 +6,7 @@
 
 #include "backends/mpi/ompi/checks.h"
 #include "backends/mpi/ompi/comm_instance.h"
+#include "backends/mpi/ompi/staging_buffer.h"
 #include "backends/mpi/ompi/type_map.h"
 #include "base/all_gather.h"
 #include "communicator.h"
@@ -53,13 +54,11 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
     const size_t chunk_capacity = std::min(units, kMaxMpiCount);
     const size_t recv_bytes = chunk_capacity * unit_bytes * world_size;
 
-    // Handle GPU Memory (Staging Pattern)
-    // Note: we simply use host-staging for now.
-    void *host_sendbuf = malloc(send_bytes);
-    void *host_recvbuf = malloc(recv_bytes);
+    OmpiStagingBuffer send(send_bytes);
+    OmpiStagingBuffer recv(recv_bytes);
+    void *host_sendbuf = send.data();
+    void *host_recvbuf = recv.data();
     if (!host_sendbuf || !host_recvbuf) {
-      free(host_sendbuf);
-      free(host_recvbuf);
       LOG("Failed to allocate host buffers for `AllGather` staging.");
       return ReturnStatus::kSystemError;
     }
@@ -99,9 +98,6 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
         offset += chunk;
       }
     }
-
-    free(host_sendbuf);
-    free(host_recvbuf);
 
     return ReturnStatus::kSuccess;
   }
