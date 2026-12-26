@@ -41,7 +41,9 @@ class Operation {
       constexpr Device::Type kBestDev =
           ListGetBest<DevicePriority>(ActiveDevices<Key>{});
 
-      return Call(kBestBack, kBestDev, std::forward<Args>(args)...);
+      // Both keys are already resolved. Avoid building a runtime dispatch
+      // vector and looking them up again on every submission.
+      return ExecuteResolved<kBestBack, kBestDev>(std::forward<Args>(args)...);
     }
   }
 
@@ -58,12 +60,8 @@ class Operation {
             constexpr Device::Type kDevice =
                 static_cast<Device::Type>(ListGet<1>(resolved_list));
 
-            if constexpr (IsSupportedCombination<kBackend, kDevice>::value) {
-              return Key::template Execute<kBackend, kDevice>(
-                  std::forward<Args>(args)...);
-            } else {
-              return ReturnStatus::kNotSupported;
-            }
+            return ExecuteResolved<kBackend, kDevice>(
+                std::forward<Args>(args)...);
           },
           "Operation::Call");
     }
@@ -108,6 +106,15 @@ class Operation {
   }
 
  private:
+  template <BackendType backend, Device::Type device, typename... Args>
+  static auto ExecuteResolved(Args &&...args) {
+    if constexpr (IsSupportedCombination<backend, device>::value) {
+      return Key::template Execute<backend, device>(std::forward<Args>(args)...);
+    } else {
+      return ReturnStatus::kNotSupported;
+    }
+  }
+
   template <auto... backends>
   static bool IsBackendEnabled(List<backends...>, BackendType backend) {
     return ((backend == backends) || ...);
