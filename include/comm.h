@@ -40,6 +40,15 @@ infinicclResult_t infinicclCommInitAll(infinicclComm_t *comm, int ndev,
                                        const int *devlist);
 infinicclResult_t infinicclCommInitRank(infinicclComm_t *comm, int nranks,
                                         infinicclUniqueId id, int rank);
+// Explicitly specify how many of the global ranks belong to this process.
+// Use a fresh shared ID and call once per local device, concurrently for
+// multiple local ranks. All callers in this process must agree on the count
+// (1 through nranks). A worker owning a single rank passes 1. Backends that
+// initialize ranks independently validate the count but need no rendezvous.
+// The original entry point retains its implicit local grouping.
+infinicclResult_t infinicclCommInitRankWithProcessSize(
+    infinicclComm_t *comm, int nranks, infinicclUniqueId id, int rank,
+    int process_size);
 infinicclResult_t infinicclCommDestroy(infinicclComm_t comm);
 
 // --- Reduction Operations ---

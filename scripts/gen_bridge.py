@@ -237,9 +237,15 @@ def generate(project_root, output_dir, devices, backends):
     ]
 
     for s in sigs:
+        # Both rank initialization signatures use the same backend capability.
+        key = s["key"]
         op_filename = re.sub(
             r"^infiniccl_", "", re.sub(r"(?<!^)(?=[A-Z])", "_", s["name"])
         ).lower()
+
+        if key == "CommInitRankWithProcessSize":
+            key = "CommInitRank"
+            op_filename = "comm_init_rank"
 
         # Direct operations are always available; backend-dispatched
         # operations require a matching backend implementation in this
@@ -271,7 +277,7 @@ def generate(project_root, output_dir, devices, backends):
                     args_with_casts.append(arg_name)
 
             casted_args_str = ", ".join(args_with_casts)
-            call = f"{wrapper}<{s['key']}>::Call({casted_args_str})"
+            call = f"{wrapper}<{key}>::Call({casted_args_str})"
             if s["ret"] == "void":
                 body = f"    {call};"
             else:
