@@ -20,14 +20,15 @@ class CclCommDestroyImpl {
       return ReturnStatus::kInternalError;
     }
 
+    auto status = ReturnStatus::kSuccess;
     if (auto *intra =
             static_cast<CommInstance *>(comm_internal->intra_comm())) {
-      intra->Destroy();
+      status = intra->Destroy();
     }
 
     comm_internal->set_intra_comm(nullptr);
 
-    return ReturnStatus::kSuccess;
+    return status;
   }
 };
 

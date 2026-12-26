@@ -49,6 +49,8 @@ infinicclResult_t infinicclCommInitRank(infinicclComm_t *comm, int nranks,
 infinicclResult_t infinicclCommInitRankWithProcessSize(
     infinicclComm_t *comm, int nranks, infinicclUniqueId id, int rank,
     int process_size);
+// Once CCL backend teardown starts, it consumes the communicator even on
+// error. Do not reuse the handle or retry the backend release.
 infinicclResult_t infinicclCommDestroy(infinicclComm_t comm);
 
 // --- Reduction Operations ---
