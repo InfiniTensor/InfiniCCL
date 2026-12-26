@@ -21,11 +21,17 @@ class CommDestroy : public Operation<CommDestroy> {
       return ReturnStatus::kInvalidArgument;
     }
 
+    auto *comm = static_cast<Communicator *>(comm_handle);
+    const bool had_intra = comm->intra_comm() != nullptr;
     auto status =
         CommDestroyImpl<backend_type, device_type>::Apply(comm_handle);
 
-    // Backend teardown consumes the handle even when reporting an error.
-    delete static_cast<Communicator *>(comm_handle);
+    // A detached CCL slot has been consumed, even on a vendor error.
+    // A failed preflight leaves ownership with the caller.
+    if (status == ReturnStatus::kSuccess ||
+        (had_intra && !comm->intra_comm())) {
+      delete comm;
+    }
 
     return status;
   }

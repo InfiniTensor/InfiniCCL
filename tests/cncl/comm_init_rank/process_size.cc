@@ -12,6 +12,16 @@
 #include "backends/ccl/cncl/impl/comm_destroy.h"
 #include "backends/ccl/cncl/impl/comm_init_rank.h"
 
+// An independent backend rejects the request before consuming any slot.
+namespace infini::ccl {
+
+template <>
+struct CommDestroyImpl<BackendType::kGloo, Device::Type::kCpu> {
+  static ReturnStatus Apply(void*) { return ReturnStatus::kNotSupported; }
+};
+
+}  // namespace infini::ccl
+
 struct Rank {};
 
 namespace {
@@ -66,6 +76,11 @@ void CheckDestroy(cnclResult_t error, ReturnStatus expected) {
 
   cncl_free_calls = 0;
   cncl_free_result = error;
+  auto rejected =
+      CommDestroy::Execute<BackendType::kGloo, Device::Type::kCpu>(comm);
+  REQUIRE(rejected == ReturnStatus::kNotSupported);
+  REQUIRE(cncl_free_calls == 0 && wrappers == 0);
+
   REQUIRE(CommDestroy::Call(comm) == expected);
   REQUIRE(cncl_free_calls == 1 && wrappers == 1);
   // A standalone instance still owns its handle until destruction.
