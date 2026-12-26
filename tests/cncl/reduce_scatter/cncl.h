@@ -4,7 +4,11 @@
 
 // Test tokens only. Use distinct values to catch missing enum conversions.
 using cnclComm_t = struct Rank*;
-struct cnclCliqueId {};
+// The rank coordinator compares copied IDs byte for byte. An empty class
+// has no members to preserve its object representation when copied.
+struct cnclCliqueId {
+  unsigned char bytes[16];
+};
 enum cnclDataType_t {
   cnclInvalid = 50, cnclInt8, cnclInt16, cnclInt32, cnclInt64, cnclUint8,
   cnclUint16, cnclUint32, cnclUint64, cnclFloat32, cnclFloat16, cnclBfloat16

@@ -14,6 +14,7 @@
 struct Rank {};
 
 namespace {
+
 using namespace infini::ccl;
 using Api = CclApi<BackendType::kCncl, Device::Type::kCambricon>;
 using Instance = CclCommInstance<Api>;
@@ -50,6 +51,7 @@ void Pair(int size, int high_rank, int low_rank, int low_device,
   void* a = nullptr;
   void* b = nullptr;
   infinicclUniqueId id{};
+  id.internal[0] = 73;
   auto run = [&](void** out, int rank, int dev) {
     current_device = dev;
     auto status = implicit ? CommInitRank::Call(out, size, id, rank)
@@ -74,16 +76,19 @@ void Pair(int size, int high_rank, int low_rank, int low_device,
     REQUIRE(!a && !b);
   }
 }
+
 }  // namespace
 
 cnrtRet_t cnrtGetDevice(int* dev) {
   *dev = current_device;
   return cnrtSuccess;
 }
+
 const char* cnrtGetErrorStr(cnrtRet_t) { return "unexpected device error"; }
 
 cnclResult_t cnclInitComms(cnclComm_t* out, int count, const int* devs,
-                           const int* ids, int size, cnclCliqueId*) {
+                           const int* ids, int size, cnclCliqueId* id) {
+  REQUIRE(id->bytes[0] == (count == 2 ? 73 : 0));
   ++calls;
   world = size;
   devices.assign(devs, devs + count);
