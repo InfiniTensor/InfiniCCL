@@ -12,10 +12,9 @@ class OmpiStagingBuffer {
  public:
   static constexpr std::size_t kInlineBytes = 1536;
 
-  explicit OmpiStagingBuffer(std::size_t bytes, bool allow_inline = true)
-      : data_(allow_inline && bytes > 0 && bytes <= kInlineBytes
-                  ? storage_
-                  : std::malloc(bytes)) {}
+  // Keep a valid pointer for a zero-count MPI participant as well.
+  explicit OmpiStagingBuffer(std::size_t bytes)
+      : data_(bytes <= kInlineBytes ? storage_ : std::malloc(bytes)) {}
 
   ~OmpiStagingBuffer() {
     if (data_ != storage_) {

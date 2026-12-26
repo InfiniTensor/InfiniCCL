@@ -33,6 +33,12 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
       return ReturnStatus::kInternalError;
     }
 
+    if (comm->rank() < 0 || comm->rank() >= comm->size() ||
+        recv_count > static_cast<size_t>(std::numeric_limits<int>::max())) {
+      LOG("Invalid rank, world size or MPI count for `ReduceScatter`.");
+      return ReturnStatus::kInvalidArgument;
+    }
+
     MPI_Datatype mpi_type = DataTypeToOmpiType(data_type);
     if (mpi_type == MPI_BYTE) {
       // Byte-wise arithmetic cannot reduce half-precision values. Preserve
@@ -44,17 +50,17 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
     }
     MPI_Op mpi_op = RedOpToOmpiOp(op);
 
-    size_t world_size = static_cast<size_t>(comm->size());
-    size_t type_size = kDataTypeToSize.at(data_type);
-    size_t send_count = recv_count * world_size;
-    size_t send_bytes = send_count * type_size;
-    size_t recv_bytes = recv_count * type_size;
-
-    // Bound both factors before using their product to select inline storage.
-    const bool allow_inline = recv_count <= OmpiStagingBuffer::kInlineBytes &&
-                              world_size <= OmpiStagingBuffer::kInlineBytes;
-    OmpiStagingBuffer send(send_bytes, allow_inline);
-    OmpiStagingBuffer recv(recv_bytes, allow_inline);
+    const size_t world_size = static_cast<size_t>(comm->size());
+    const size_t type_size = kDataTypeToSize.at(data_type);
+    if (recv_count > std::numeric_limits<size_t>::max() / type_size /
+                         world_size) {
+      LOG("`ReduceScatter` send byte size overflow.");
+      return ReturnStatus::kInvalidArgument;
+    }
+    const size_t recv_bytes = recv_count * type_size;
+    const size_t send_bytes = recv_bytes * world_size;
+    OmpiStagingBuffer send(send_bytes);
+    OmpiStagingBuffer recv(recv_bytes);
     void *host_sendbuf = send.data();
     void *host_recvbuf = recv.data();
     if (!host_sendbuf || !host_recvbuf) {
@@ -67,12 +73,7 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
     CHECK_STATUS(Rt, Rt::Memcpy(host_sendbuf, send_buff, send_bytes,
                                 Rt::MemcpyDeviceToHost));
 
-    if (recv_count > static_cast<size_t>(std::numeric_limits<int>::max())) {
-      LOG("recv_count exceeds MPI int range for `ReduceScatter`.");
-      return ReturnStatus::kInvalidArgument;
-    }
-    int mpi_recv_count = static_cast<int>(recv_count);
-
+    const int mpi_recv_count = static_cast<int>(recv_count);
     INFINI_CHECK_MPI(MPI_Reduce_scatter_block(host_sendbuf, host_recvbuf,
                                               mpi_recv_count, mpi_type, mpi_op,
                                               inst->handle));
