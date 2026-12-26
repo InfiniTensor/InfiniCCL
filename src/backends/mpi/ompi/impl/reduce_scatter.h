@@ -62,9 +62,10 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
       return ReturnStatus::kSystemError;
     }
 
+    // `Memcpy` takes no stream. Wait for the producer before reading input.
+    CHECK_STATUS(Rt, Rt::StreamSynchronize(static_cast<Rt::Stream>(stream)));
     CHECK_STATUS(Rt, Rt::Memcpy(host_sendbuf, send_buff, send_bytes,
                                 Rt::MemcpyDeviceToHost));
-    CHECK_STATUS(Rt, Rt::StreamSynchronize(static_cast<Rt::Stream>(stream)));
 
     if (recv_count > static_cast<size_t>(std::numeric_limits<int>::max())) {
       LOG("recv_count exceeds MPI int range for `ReduceScatter`.");
