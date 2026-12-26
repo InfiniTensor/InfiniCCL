@@ -8,7 +8,6 @@
 #include <mutex>
 #include <vector>
 
-#include "backends/ccl/cncl/checks.h"
 #include "backends/ccl/common/comm_instance.h"
 #include "base/comm_init_rank.h"
 #include "communicator.h"
@@ -145,7 +144,7 @@ class CommInitRankImpl<BackendType::kCncl, device> {
     }
 
     if (status == ReturnStatus::kSuccess) {
-      INFINI_CHECK_CNCL(Api::InitComms(
+      status = Api::Check(Api::InitComms(
           comms.data(), static_cast<int>(comms.size()), devices.data(),
           ranks.data(), coordinator.active_nranks,
           &requests.front()->clique_id));
@@ -174,7 +173,8 @@ class CommInitRankImpl<BackendType::kCncl, device> {
 
  public:
   static ReturnStatus Apply(Communicator* comm, int nranks,
-                            infinicclUniqueId id, int rank) {
+                            infinicclUniqueId id, int rank,
+                            int process_size = 0) {
     if (!comm || comm->intra_comm() || nranks <= 0 || rank < 0 ||
         rank >= nranks) {
       return ReturnStatus::kInvalidArgument;
@@ -183,7 +183,8 @@ class CommInitRankImpl<BackendType::kCncl, device> {
     CliqueId clique_id{};
     std::memcpy(&clique_id, id.internal, sizeof(clique_id));
 
-    int expected_local_ranks = ExpectedLocalRanks(comm, nranks);
+    const int expected_local_ranks =
+        process_size == 0 ? ExpectedLocalRanks(comm, nranks) : process_size;
     if (expected_local_ranks <= 0 || expected_local_ranks > nranks) {
       return ReturnStatus::kInvalidArgument;
     }

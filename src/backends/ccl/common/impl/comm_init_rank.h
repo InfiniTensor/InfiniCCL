@@ -16,7 +16,8 @@ template <BackendType backend, Device::Type device>
 class CclCommInitRankImpl {
  public:
   static ReturnStatus Apply(Communicator *comm, int nranks,
-                            infinicclUniqueId id, int rank) {
+                            infinicclUniqueId id, int rank,
+                            int /*process_size*/ = 0) {
     using Api = CclApi<backend, device>;
     using CommInstance = CclCommInstance<Api>;
 
