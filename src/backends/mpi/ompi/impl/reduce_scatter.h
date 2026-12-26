@@ -33,6 +33,14 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
     }
 
     MPI_Datatype mpi_type = DataTypeToOmpiType(data_type);
+    if (mpi_type == MPI_BYTE) {
+      // Byte-wise arithmetic cannot reduce half-precision values. Preserve
+      // empty collective participation with a valid arithmetic datatype.
+      if (recv_count != 0) {
+        return ReturnStatus::kNotSupported;
+      }
+      mpi_type = MPI_UINT8_T;
+    }
     MPI_Op mpi_op = RedOpToOmpiOp(op);
 
     size_t world_size = static_cast<size_t>(comm->size());

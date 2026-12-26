@@ -44,10 +44,14 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
       LOG("`AllGather` receive byte size overflow.");
       return ReturnStatus::kInvalidArgument;
     }
+    // Half types map to `MPI_BYTE`. Express both the count and the chunk
+    // offsets in units of the MPI datatype.
+    const size_t units = mpi_type == MPI_BYTE ? send_bytes : count;
+    const size_t unit_bytes = mpi_type == MPI_BYTE ? 1 : type_size;
     constexpr size_t kMaxMpiCount =
         static_cast<size_t>(std::numeric_limits<int>::max());
-    const size_t chunk_capacity = std::min(count, kMaxMpiCount);
-    const size_t recv_bytes = chunk_capacity * type_size * world_size;
+    const size_t chunk_capacity = std::min(units, kMaxMpiCount);
+    const size_t recv_bytes = chunk_capacity * unit_bytes * world_size;
 
     // Handle GPU Memory (Staging Pattern)
     // Note: we simply use host-staging for now.
@@ -65,8 +69,8 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
 
     CHECK_STATUS(Rt, Rt::StreamSynchronize(static_cast<Rt::Stream>(stream)));
 
-    if (count <= kMaxMpiCount) {
-      const int mpi_count = static_cast<int>(count);
+    if (units <= kMaxMpiCount) {
+      const int mpi_count = static_cast<int>(units);
       INFINI_CHECK_MPI(MPI_Allgather(host_sendbuf, mpi_count, mpi_type,
                                      host_recvbuf, mpi_count, mpi_type,
                                      inst->handle));
@@ -74,11 +78,11 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
                                   Rt::MemcpyHostToDevice));
     } else {
       size_t offset = 0;
-      while (offset < count) {
-        const size_t chunk = std::min(count - offset, kMaxMpiCount);
-        const size_t chunk_bytes = chunk * type_size;
+      while (offset < units) {
+        const size_t chunk = std::min(units - offset, kMaxMpiCount);
+        const size_t chunk_bytes = chunk * unit_bytes;
         INFINI_CHECK_MPI(MPI_Allgather(
-            static_cast<const char *>(host_sendbuf) + offset * type_size,
+            static_cast<const char *>(host_sendbuf) + offset * unit_bytes,
             static_cast<int>(chunk), mpi_type, host_recvbuf,
             static_cast<int>(chunk), mpi_type, inst->handle));
 
@@ -87,7 +91,7 @@ class AllGatherImpl<BackendType::kOmpi, device_type> {
         for (size_t rank = 0; rank < world_size; ++rank) {
           CHECK_STATUS(Rt,
                        Rt::Memcpy(static_cast<char *>(recv_buff) +
-                                      rank * send_bytes + offset * type_size,
+                                      rank * send_bytes + offset * unit_bytes,
                                   static_cast<const char *>(host_recvbuf) +
                                       rank * chunk_bytes,
                                   chunk_bytes, Rt::MemcpyHostToDevice));
