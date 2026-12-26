@@ -79,7 +79,8 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
                                               inst->handle));
 
     if (op == ReductionOpType::kAvg) {
-      float scale = 1.0f / static_cast<float>(world_size);
+      const int divisor = comm->size();
+      float scale = 1.0f / static_cast<float>(divisor);
 
       DispatchFunc<kDev, AllTypes>(data_type, [&](auto dtype) {
         using T = typename decltype(dtype)::type;
@@ -88,11 +89,11 @@ class ReduceScatterImpl<BackendType::kOmpi, device_type> {
 
         // Simply do the averaging on the CPU before the H2D copy.
         for (size_t i = 0; i < recv_count; ++i) {
-          if constexpr (std::is_integral_v<T>) {
-            // Scale in floating point first; casting `scale` to an integer
-            // type would truncate it to `0` and zero out the result.
-            typed_buf[i] =
-                CastTo<kDev, T>(CastTo<kDev, double>(typed_buf[i]) * scale);
+          if constexpr (std::is_integral_v<T> || std::is_same_v<T, double>) {
+            // A float reciprocal can turn an exact integer quotient into
+            // a smaller value after truncation, and narrows FP64 averages.
+            // Keep the divisor signed for negative sums and wider than int8.
+            typed_buf[i] /= divisor;
           } else if constexpr (SupportsOpValue<T, decltype(scale),
                                                MulAssignOp>) {
             typed_buf[i] *= scale;
