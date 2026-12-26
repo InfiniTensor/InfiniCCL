@@ -144,11 +144,21 @@ template <typename T>
 void Cases(Communicator &comm, MPI_Datatype type) {
   int streams[2]{};
   int step = 0;
+  // Include exact quotients, signed remainders, and non-binary reciprocals.
+  // Keep the same communicator while rebinding ranks and changing streams.
+  for (int world : {1, 2, 4, 8, 41}) {
+    Run<T>(comm, type, 2053, world, world - 1, Layout::kSeparate, true,
+           &streams[world % 2]);
+    Run<T>(comm, type, 2053, world, 0, Layout::kRank, true,
+           &streams[1 - world % 2]);
+  }
   for (auto layout : {Layout::kSeparate, Layout::kSame, Layout::kRank,
                       Layout::kBefore, Layout::kOffset, Layout::kAdjacent,
                       Layout::kOffsetInput, Layout::kOffsetOutput}) {
-    for (size_t n : {1536 / sizeof(T) - 1, 1536 / sizeof(T),
-                     1536 / sizeof(T) + 1, size_t(65537)}) {
+    constexpr size_t limit = OmpiStagingBuffer::kInlineBytes / sizeof(T);
+    // Cover the send and receive allocation thresholds independently.
+    for (size_t n : {limit / 3 - 1, limit / 3, limit / 3 + 1, limit - 1,
+                     limit, limit + 1, size_t(65537)}) {
       for (bool avg : {false, true}) {
         Run<T>(comm, type, n, 3, step % 3, layout, avg, &streams[step % 2]);
         ++step;
