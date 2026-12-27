@@ -97,8 +97,8 @@ class Operation {
            {comm->intra_comm_backend(), comm->inter_comm_backend()}) {
         if (carrier != BackendType::kCount &&
             IsBackendEnabled(enabled_backends, carrier)) {
-          *status = Key::template Call(carrier, comm->device_type(),
-                                       std::forward<Args>(args)...);
+          *status = Key::Call(carrier, comm->device_type(),
+                              std::forward<Args>(args)...);
           return true;
         }
       }
