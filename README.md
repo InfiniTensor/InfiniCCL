@@ -355,6 +355,22 @@ If without `-Wl, -rpath`:
 export LD_LIBRARY_PATH=${INFINI_INSTALL}/lib:$LD_LIBRARY_PATH
 ```
 
+### Optional two-GPU BF16 AllReduce
+
+The NVIDIA NCCL backend uses NCCL by default. Set `INFINICCL_P2P_ALLREDUCE=1` before communicator creation to enable a peer exchange for BF16 sums of 2048, 4096, 8192 or 16384 elements. Both ranks must initialize concurrently in the same process on distinct devices with native peer atomics. Build for the target architecture (SM 80 or later). Other sizes, types and reductions use NCCL.
+
+Use one ordered stream per rank for this option. Submit matching collectives in the same order, including graph replays. Finish all work and destroy captured graphs before destroying the communicator. Peer access is enabled for the CUDA contexts and can be shared by other users of those contexts.
+
+The standalone test exercises all four sizes and a 2049-element fallback. With the installed prefix in `INFINI_ROOT`, run
+
+```bash
+nvcc -std=c++17 -I"$INFINI_ROOT/include/infiniccl" tests/nvidia_peer_all_reduce.cc \
+    -L"$INFINI_ROOT/lib" -linfiniccl -o /tmp/test-peer-all-reduce
+export LD_LIBRARY_PATH="$INFINI_ROOT/lib:$LD_LIBRARY_PATH"
+INFINICCL_P2P_ALLREDUCE=0 timeout 60 /tmp/test-peer-all-reduce
+INFINICCL_P2P_ALLREDUCE=1 timeout 60 /tmp/test-peer-all-reduce
+```
+
 ## Supported Platforms and Backends
 
 <details>

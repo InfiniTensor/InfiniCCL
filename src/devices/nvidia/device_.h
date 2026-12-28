@@ -12,7 +12,7 @@ template <>
 struct DeviceEnabled<Device::Type::kNvidia> : std::true_type {};
 
 template <>
-MemorySpace GetMemorySpace<Device::Type::kNvidia>(const void* ptr) {
+inline MemorySpace GetMemorySpace<Device::Type::kNvidia>(const void* ptr) {
   if (!ptr) {
     return MemorySpace::kHost;
   }
