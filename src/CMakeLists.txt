@@ -287,8 +287,18 @@ if(WITH_HYGON)
             find_program(_hipcc hipcc HINTS "${DTK_ROOT}/bin" REQUIRED)
             set(_peer_src "${CMAKE_CURRENT_SOURCE_DIR}/backends/ccl/nccl/hygon/small_all_reduce.hip")
             set(_peer_obj "${CMAKE_CURRENT_BINARY_DIR}/small_all_reduce.o")
+            set(INFINICCL_BW1000_PROFILE "off" CACHE STRING "BW1000 TP8 profile: off, fm9g, or qwen3")
+            set_property(CACHE INFINICCL_BW1000_PROFILE PROPERTY STRINGS off fm9g qwen3)
+            set(_peer_flags)
+            if(INFINICCL_BW1000_PROFILE STREQUAL "qwen3")
+                list(APPEND _peer_flags -DINFINICCL_BW1000 -DINFINICCL_BW1000_RNE)
+            elseif(INFINICCL_BW1000_PROFILE STREQUAL "fm9g")
+                list(APPEND _peer_flags -DINFINICCL_BW1000)
+            elseif(NOT INFINICCL_BW1000_PROFILE STREQUAL "off")
+                message(FATAL_ERROR "Unknown INFINICCL_BW1000_PROFILE")
+            endif()
             add_custom_command(OUTPUT "${_peer_obj}"
-                COMMAND "${_hipcc}" -O3 -fPIC -std=c++17 --offload-arch=${HYGON_ARCH}
+                COMMAND "${_hipcc}" ${_peer_flags} -O3 -fPIC -std=c++17 --offload-arch=${HYGON_ARCH}
                     "-I${_peer_include}" "-I${NCCL_INC}" -c "${_peer_src}" -o "${_peer_obj}"
                 DEPENDS "${_peer_src}" "${_peer_include}/infini/rt/hygon/peer_memory.h"
                 VERBATIM)
